@@ -192,6 +192,8 @@ describe('fact-kit.cli', () => {
     expect((await cli(['pin', '--version', '1', '--cwd', dir])).code).toBe(2)
     expect((await cli(['pin', '--version', '1.0.0', '--version', '1.0.1', '--cwd', dir])).code).toBe(2)
     expect((await cli(['pin', '--version', '1.0.0', '--cwd', dir])).code).toBe(0)
+    expect((await cli(['pin', '--version', '1.0.0', '--release-pending', '', '--cwd', dir])).code).toBe(2)
+    expect((await cli(['pin', '--version', '1.0.0', '--release-pending', 'x', '--cwd', dir])).code).toBe(0)
     expect((await cli(['merge-since', '--cwd', dir])).code).toBe(2)
     expect((await cli(['--help'])).code).toBe(0)
     writeTree(dir, {
@@ -463,7 +465,7 @@ describe('fact-kit.module-api', () => {
     expect(api.exports.find((e: { name: string }) => e.name === 'history').signature).toContain('HistoryVariants')
   })
 
-  it('keeps one 0.8.0 row for each fact that changed, one row each for the 0.9, 0.10, 0.11, 0.11.1 and 0.12 changes, one 0.12.1 row for pin and train-next, one 0.13.0 row for the entry layer, one 0.14.0 row for validatedBy, and one 0.14.1-alpha.1 row for the facts-name base, and no next row', () => {
+  it('keeps one 0.8.0 row for each fact that changed, one row each for the 0.9, 0.10, 0.11, 0.11.1 and 0.12 changes, one 0.12.1 row for pin and train-next, one 0.13.0 row for the entry layer, one 0.14.0 row for validatedBy, and one 0.14.1-alpha.1 row for the facts-name base, and a next row only for pin --release-pending', () => {
     // Released in 0.9.0-alpha.1: the `publish` field (index 1.2) and the component package names of the aggregate layout.
     const in09 = ['fact-kit.index', 'fact-kit.entry-module', 'fact-kit.read-facts', 'fact-kit.aggregate-layout']
     // Released in 0.10.0-alpha.1: the converter helpers with the `prettier` peer dependency.
@@ -545,7 +547,10 @@ describe('fact-kit.module-api', () => {
       expect((fact.variants ?? []).filter((v) => v.since === '0.14.1-alpha.1').length, fact.id).toBe(
         ['fact-kit.facts-package-naming', 'fact-kit.aggregate-layout'].includes(fact.id) ? 1 : 0,
       )
-      expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBe(0)
+      // The next row: `pin --release-pending`.
+      expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBe(
+        fact.id === 'fact-kit.cli' ? 1 : 0,
+      )
       expect(fact.when?.since, fact.id).not.toBe('next')
     }
     const changed = specIndex.facts.filter((f) => f.variants?.some((v) => v.since === '0.8.0')).map((f) => f.id)

@@ -44,7 +44,7 @@ fact-kit check [--cwd dir] [--config file] [--facts-dir dir] [--examples-dir dir
 fact-kit build [--cwd dir] [--facts-dir dir] [--out-dir dir] [--write-exports] [--accept-upstream]
 fact-kit diff <old> <new> [--json]
 fact-kit diff --impact <id> [--cwd dir] [--json]
-fact-kit pin --version <v> [--cwd dir] [--config file] [--facts-dir dir]
+fact-kit pin --version <v> [--release-pending label]... [--cwd dir] [--config file] [--facts-dir dir]
 fact-kit merge-since [--cwd dir]
 ```
 
@@ -93,6 +93,16 @@ that are not fact content count as rows, so an object inside `content`, `value`,
 `replace`, `remove` or `set` is data and is not changed. `dataKeys` in `fact-kit.config.json` (a list of strings)
 replaces that list for both commands, and `PinOptions.dataKeys`, `MergeSinceOptions.dataKeys` and
 `findRows(program, { dataKeys })` do the same for one call. The setting replaces the list, it does not add to it.
+
+`--release-pending <label>` (repeatable, `PinOptions.releasePending` in code) names a `pending` label that this
+release ships. A row whose `since` is `'next'`, or an array that ends in `'next'`, and whose `pending` is that label
+is pinned like the others, and its `pending` property is removed together with its comma. Run it in the release of
+the unit the label stands for, for example `fact-kit pin --version 0.49.0 --release-pending my-cli`, so the facts that
+waited for that unit start at the version that ships them. A pending row with another label stays. `pin` also
+leaves, and reports on stderr, a row with a named label that spreads another object or has a computed key (one of
+them could hold another `pending`), and a pending row whose label is not a string literal (`pin` can not tell which
+label it is). An empty label exits with 2 and changes nothing. The output adds how many pending rows were released.
+After it, `check --train` finds no `next` left except in the pending rows of other labels, so `train-next` passes.
 
 `fact-kit merge-since` runs after `git merge` (while the merge is open, or once it is committed), in a directory of
 the repository. Only files under that directory are read.

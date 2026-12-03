@@ -2040,6 +2040,28 @@ const facts: FactDecl[] = [
             'Turn every `next` in the `since` of the rows under the facts directory into one version: a `since` that is `next`, or an array that ends in `next`. It also turns a `next` in `when.deprecatedIn` and `when.removeIn` into that version, so a fact that retires in the release stops being read at the version it is pinned to. A row with a `pending` label stays, so do `describes` and `<facts-dir>/_lib`. Only the text of the literal changes, so a second run changes nothing. Needs oxc-parser.',
         },
       },
+      {
+        since: 'next',
+        set: {
+          '/pin/summary':
+            'Turn every `next` in the `since` of the rows under the facts directory into one version: a `since` that is `next`, or an array that ends in `next`. It also turns a `next` in `when.deprecatedIn` and `when.removeIn` into that version, so a fact that retires in the release stops being read at the version it is pinned to. A row with a `pending` label stays, unless `--release-pending` names the label: such a row is pinned too and its `pending` property is removed. `describes` and `<facts-dir>/_lib` stay. Only the text of a literal changes, apart from a removed `pending`, so a second run changes nothing. Needs oxc-parser.',
+          '/global/exitCodes/2':
+            'Wrong usage or input: no command, an unknown command or option, the wrong number of arguments, a `--train` that is not `<component>=<version>`, a `pin` with no `--version`, with more than one, with one that is not semver, or with an empty `--release-pending`, a config or index file that can not be read, a source file that can not be parsed, `oxc-parser` that is not installed, or a `merge-since` outside a git merge.',
+        },
+        replace: {
+          '/pin/options': [
+            ...commands.pin.options,
+            {
+              flag: '--release-pending',
+              value: '<label>',
+              default: 'none',
+              summary:
+                'A `pending` label that this release ships. A row whose `since` is `next` (or an array that ends in `next`) and whose `pending` is this label, written as a string literal, is pinned like the others and loses its `pending` property. A pending row with another label stays. A row whose `pending` is not a string literal, or that spreads another object, stays and is reported on stderr.',
+              repeatable: true,
+            },
+          ],
+        },
+      },
     ),
   }),
   fact({
