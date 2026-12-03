@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.10.0-alpha.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.9.2...fact-kit-facts/v0.10.0-alpha.1) (2026-12-03)
+
+
+### Added
+
+* **kit:** pin 加 --release-pending，把這次發布的 pending 列一起釘版 ([#134](https://github.com/promptex-ai/fact-kit/issues/134)) ([1cdbba0](https://github.com/promptex-ai/fact-kit/commit/1cdbba0c2a9de52628036583ef42b054643c375e))
+
+
+### Fixed
+
+* facts-name 的基底遇到已帶 -facts 的單元名時不再多加後綴 ([#122](https://github.com/promptex-ai/fact-kit/issues/122)) ([af150c1](https://github.com/promptex-ai/fact-kit/commit/af150c12ec9c93482b185728c3357cb5d8abd923))
+* **facts:** fact-kit-go 與 fact-kit-swift 的新位置從第一個 alpha 版起算 ([#128](https://github.com/promptex-ai/fact-kit/issues/128)) ([5c2a621](https://github.com/promptex-ai/fact-kit/commit/5c2a62156993dda0fe761fd8707aca1188c55279))
+* 倉庫位置改到 promptex-ai，著作權人改成 Promptex-AI ([#127](https://github.com/promptex-ai/fact-kit/issues/127)) ([347db32](https://github.com/promptex-ai/fact-kit/commit/347db327c101c49d29b471466952aef0113f80ec))
+
 ## [0.9.2](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.9.2-alpha.1...fact-kit-facts/v0.9.2) (2026-11-13)
 
 
