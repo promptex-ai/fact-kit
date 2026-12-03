@@ -2041,7 +2041,7 @@ const facts: FactDecl[] = [
         },
       },
       {
-        since: 'next',
+        since: '0.15.0-alpha.1',
         set: {
           '/pin/summary':
             'Turn every `next` in the `since` of the rows under the facts directory into one version: a `since` that is `next`, or an array that ends in `next`. It also turns a `next` in `when.deprecatedIn` and `when.removeIn` into that version, so a fact that retires in the release stops being read at the version it is pinned to. A row with a `pending` label stays, unless `--release-pending` names the label: such a row is pinned too and its `pending` property is removed. `describes` and `<facts-dir>/_lib` stay. Only the text of a literal changes, apart from a removed `pending`, so a second run changes nothing. Needs oxc-parser.',
