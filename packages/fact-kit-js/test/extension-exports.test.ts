@@ -102,7 +102,7 @@ describe('c003 data keys of pin', () => {
   test('pinVersion pins a since under content when dataKeys is set, by option or by config', async () => {
     const byOption = await sample()
     expect((await pinVersion({ version: '1.0.0', cwd: byOption, dataKeys: [] })).changed).toEqual([
-      { file: 'facts/demo/index.ts', pinned: 1 },
+      { file: 'facts/demo/index.ts', pinned: 1, released: 0 },
     ])
     expect(readFileSync(join(byOption, 'facts/demo/index.ts'), 'utf8')).toContain("since: '1.0.0'")
     const byConfig = await sample({ dataKeys: [] })

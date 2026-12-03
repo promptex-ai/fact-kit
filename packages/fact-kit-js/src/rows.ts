@@ -32,6 +32,13 @@ export interface SinceRow {
    * row is not part of the next release (or may not be), so no command here changes it.
    */
   pending: 'none' | 'set' | 'unknown'
+  /**
+   * When `pending` is `set` and its value is a string literal: the label, and the text range that removes the
+   * property with the comma before it (or after it, for the first property).
+   */
+  pendingLabel?: { text: string; start: number; end: number }
+  /** The row has a spread or a computed key, which could hold another `pending` once `pendingLabel` is removed. */
+  opaque: boolean
 }
 
 function stringItem(node: unknown): SinceItem | undefined {
@@ -69,15 +76,20 @@ function rowOf(object: Node, factId: string): SinceRow | undefined {
   let sinceValue: unknown
   let found = false
   let pending: SinceRow['pending'] = 'none'
-  for (const p of object.properties as Node[]) {
+  let pendingLabel: SinceRow['pendingLabel']
+  let opaque = false
+  const properties = object.properties as Node[]
+  for (const [i, p] of properties.entries()) {
     if (p.type !== 'Property') {
       if (pending !== 'set') pending = 'unknown' // a spread
+      opaque = true
       continue
     }
     const computed = p.computed === true
     const name = computed ? undefined : nameOf(p.key)
     if (computed || name === undefined) {
       pending = pending === 'set' ? 'set' : 'unknown'
+      opaque = true
       continue
     }
     if (name === 'since') {
@@ -86,12 +98,30 @@ function rowOf(object: Node, factId: string): SinceRow | undefined {
     } else if (name === 'pending') {
       const v = p.value as Node
       const absent = v.type === 'Identifier' && v.name === 'undefined' && p.shorthand !== true
-      if (!absent) pending = 'set'
+      if (!absent) {
+        pending = 'set'
+        const label = p.shorthand === true ? undefined : stringItem(v)
+        const before = properties[i - 1]
+        const after = properties[i + 1]
+        if (label && (before || after)) {
+          pendingLabel = before
+            ? { text: label.text, start: before.end, end: p.end }
+            : { text: label.text, start: p.start, end: (after as Node).start }
+        }
+      }
     }
   }
   if (!found) return undefined
   const since = sinceOf(sinceValue)
-  return { factId, start: object.start, end: object.end, pending, ...(since ? { since } : {}) }
+  return {
+    factId,
+    start: object.start,
+    end: object.end,
+    pending,
+    ...(since ? { since } : {}),
+    opaque,
+    ...(pendingLabel ? { pendingLabel } : {}),
+  }
 }
 
 function idOf(object: Node): string | undefined {

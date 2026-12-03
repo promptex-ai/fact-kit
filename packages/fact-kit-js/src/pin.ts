@@ -19,18 +19,30 @@ export interface PinOptions {
   factsDir?: string
   /** Property names whose object value is data, not a row. Replaces the default list. Defaults to the config, then the built-in list. */
   dataKeys?: readonly string[]
+  /**
+   * The `pending` labels this release ships. A row whose `since` ends in `next` and whose `pending` is one of them
+   * (a string literal) is pinned and loses its `pending` property. Defaults to none, so every pending row stays.
+   */
+  releasePending?: readonly string[]
 }
 
 export interface PinResult {
-  /** Files that changed, relative to `cwd`, with the number of `next` that became the version. */
-  changed: { file: string; pinned: number }[]
-  /** Rows left as they are because a spread or computed key may hide a `pending` label. */
+  /**
+   * Files that changed, relative to `cwd`, with the number of `next` that became the version, and how many of
+   * those rows lost a `pending` label named in `releasePending`.
+   */
+  changed: { file: string; pinned: number; released: number }[]
+  /**
+   * Rows left as they are: a spread or computed key may hide a `pending` label, or a row has a label named in
+   * `releasePending` that `pin` can not remove safely.
+   */
   skipped: string[]
 }
 
 /**
  * Pins every `next` in the `since` of the rows under the facts directory to `options.version`: a `since` that is
- * `'next'`, or an array that ends in `'next'`. A row with a `pending` label stays. Only the text of the literal is
+ * `'next'`, or an array that ends in `'next'`. A row with a `pending` label stays, unless `options.releasePending` names
+ * the label: such a row is pinned and its `pending` property is removed. Only the text of the literal is
  * replaced, so nothing else in the file moves. A `'next'` in `when.deprecatedIn` or `when.removeIn` is pinned too.
  * `<factsDir>/_lib` is not read, `describes` is not touched, and a second run finds nothing to change. Nothing is written unless every file could be read and parsed.
  */
@@ -38,6 +50,8 @@ export async function pinVersion(options: PinOptions): Promise<PinResult> {
   if (!parseVersion(options.version)) {
     throw new InputError(`--version expects a semver 2.0.0 version such as 0.49.0, got "${options.version}"`)
   }
+  const releasePending = new Set(options.releasePending ?? [])
+  if (releasePending.has('')) throw new InputError('--release-pending expects a label, got an empty string')
   const cwd = resolve(options.cwd ?? process.cwd())
   try {
     if (!(await stat(cwd)).isDirectory()) throw new Error('not a directory')
@@ -51,7 +65,7 @@ export async function pinVersion(options: PinOptions): Promise<PinResult> {
   const libDir = join(factsDir, '_lib')
   const files = (await walk(factsDir, CODE)).filter((f) => f !== libDir && !f.startsWith(libDir + sep))
 
-  const plans: { file: string; source: string; text: string; pinned: number }[] = []
+  const plans: { file: string; source: string; text: string; pinned: number; released: number }[] = []
   const skipped: string[] = []
   for (const file of files) {
     const rel = relative(cwd, file).split(sep).join('/')
@@ -61,6 +75,8 @@ export async function pinVersion(options: PinOptions): Promise<PinResult> {
       throw new InputError(`${rel}: cannot parse: ${(parsed.errors[0] as { message: string }).message}`)
     }
     const edits: Edit[] = []
+    let pinned = 0
+    let released = 0
     for (const row of findRows(parsed.program, dataKeys ? { dataKeys } : {})) {
       if (!row.since) continue
       const last = row.since.kind === 'string' ? row.since.item : row.since.items[row.since.items.length - 1]
@@ -69,17 +85,38 @@ export async function pinVersion(options: PinOptions): Promise<PinResult> {
         skipped.push(`${rel}:${lineOf(source, row.start)} a spread or computed key may hide "pending", row left as is`)
         continue
       }
-      if (row.pending === 'set') continue
+      if (row.pending === 'set') {
+        if (releasePending.size === 0) continue
+        if (!row.pendingLabel) {
+          skipped.push(`${rel}:${lineOf(source, row.start)} "pending" is not a string literal, row left as is`)
+          continue
+        }
+        if (!releasePending.has(row.pendingLabel.text)) continue
+        if (row.opaque) {
+          skipped.push(
+            `${rel}:${lineOf(source, row.start)} a spread or computed key may hide another "pending", row left as is`,
+          )
+          continue
+        }
+        edits.push({ start: row.pendingLabel.start, end: row.pendingLabel.end, text: '' })
+        released++
+      }
       edits.push({ start: last.start + 1, end: last.end - 1, text: options.version })
+      pinned++
     }
     for (const item of findWhenNext(parsed.program, dataKeys ? { dataKeys } : {})) {
       edits.push({ start: item.start + 1, end: item.end - 1, text: options.version })
+      pinned++
     }
-    if (edits.length > 0) plans.push({ file, source, text: applyEdits(source, edits), pinned: edits.length })
+    if (edits.length > 0) plans.push({ file, source, text: applyEdits(source, edits), pinned, released })
   }
   for (const plan of plans) await writeFile(plan.file, plan.text)
   return {
-    changed: plans.map((p) => ({ file: relative(cwd, p.file).split(sep).join('/'), pinned: p.pinned })),
+    changed: plans.map((p) => ({
+      file: relative(cwd, p.file).split(sep).join('/'),
+      pinned: p.pinned,
+      released: p.released,
+    })),
     skipped,
   }
 }

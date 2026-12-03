@@ -56,6 +56,8 @@ Options for pin
   --cwd <dir>           Package directory (default: current directory)
   --config <file>       Config file (default: fact-kit.config.json when present)
   --facts-dir <dir>     Fact sources, relative to --cwd (default: facts). <facts-dir>/_lib is not read
+  --release-pending <label>
+                        A pending label this release ships: its rows are pinned too and lose "pending". Repeatable
 
 Options for merge-since
   --cwd <dir>           A directory in the repository; only files under it are read (default: current directory)
@@ -195,6 +197,7 @@ async function runPin(argv: string[], io: CliIo): Promise<number> {
       cwd: { type: 'string' },
       config: { type: 'string' },
       'facts-dir': { type: 'string' },
+      'release-pending': { type: 'string', multiple: true },
     },
   })
   const versions = values.version ?? []
@@ -210,11 +213,19 @@ async function runPin(argv: string[], io: CliIo): Promise<number> {
     ...(values.cwd !== undefined ? { cwd: values.cwd } : {}),
     ...(values.config !== undefined ? { configFile: values.config } : {}),
     ...(values['facts-dir'] !== undefined ? { factsDir: values['facts-dir'] } : {}),
+    ...(values['release-pending'] !== undefined ? { releasePending: values['release-pending'] } : {}),
   })
   for (const s of result.skipped) io.err(`warning: ${s}\n`)
-  for (const c of result.changed) io.out(`pinned ${c.file}: ${c.pinned}\n`)
+  const releasing = (values['release-pending'] ?? []).length > 0
+  for (const c of result.changed) {
+    io.out(`pinned ${c.file}: ${c.pinned}${releasing ? `, ${c.released} pending released` : ''}\n`)
+  }
   const total = result.changed.reduce((n, c) => n + c.pinned, 0)
-  io.out(`fact-kit pin: ${total} "next" pinned to ${versions[0]} in ${result.changed.length} file(s)\n`)
+  const released = result.changed.reduce((n, c) => n + c.released, 0)
+  io.out(
+    `fact-kit pin: ${total} "next" pinned to ${versions[0]} in ${result.changed.length} file(s)` +
+      (releasing ? `, ${released} pending row(s) released\n` : '\n'),
+  )
   return 0
 }
 

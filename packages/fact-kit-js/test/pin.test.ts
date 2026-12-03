@@ -211,6 +211,135 @@ describe('fact-kit pin --version', () => {
     expect(readFileSync(join(dir, 'facts/a/index.ts'), 'utf8')).toContain(`'next'`)
   })
 
+  describe('--release-pending', () => {
+    /** A component package being released: rows for the release, for another label, and the shapes pin skips. */
+    const RELEASE = `import { history } from 'fact-kit'
+import { shared } from '../_lib/shared.ts'
+
+export default {
+  describes: { demo: '0.48.0' },
+  facts: [
+    {
+      id: 'demo.cli',
+      variants: [
+        { since: '0.48.0', content: { value: 1 } },
+        { since: 'next', pending: 'demo-cli', content: { value: 2 } },
+      ],
+    },
+    { id: 'demo.first', variants: [{ pending: "demo-cli", since: ['0.48.0', 'next'], content: { value: 3 } }] },
+    {
+      id: 'demo.history',
+      variants: history(
+        { since: '0.40.0', value: { a: 1 } },
+        { since: 'next', pending: \`demo-cli\`, set: { '/a': 2 } },
+      ),
+    },
+    { id: 'demo.api', variants: [{ since: 'next', pending: 'demo-api', content: { value: 4 } }] },
+    { id: 'demo.plain', variants: [{ since: 'next', content: { value: 5 } }] },
+    { id: 'demo.spread', variants: [{ ...shared, since: 'next', content: { value: 6 } }] },
+    { id: 'demo.spread-label', variants: [{ ...shared, since: 'next', pending: 'demo-cli', content: { value: 7 } }] },
+    { id: 'demo.computed-label', variants: [{ since: 'next', pending: LABEL, content: { value: 8 } }] },
+    { id: 'demo.old', variants: [{ since: '0.47.0', pending: 'demo-cli', content: { value: 9 } }] },
+  ],
+}
+const LABEL = 'demo-cli'
+`
+
+    test('pins the rows with a released label and removes their pending, and leaves the other labels', async () => {
+      const dir = await sample(RELEASE)
+      const r = await cli(['pin', '--version', '0.49.0', '--release-pending', 'demo-cli', '--cwd', dir])
+      expect(r.code, r.stderr).toBe(0)
+      const after = readFileSync(join(dir, 'facts/demo/index.ts'), 'utf8')
+      // Released: pinned, and the pending property is gone with its comma, wherever it sits in the row.
+      expect(after).toContain(`{ since: '0.49.0', content: { value: 2 } }`)
+      expect(after).toContain(`variants: [{ since: ['0.48.0', '0.49.0'], content: { value: 3 } }]`)
+      expect(after).toContain(`{ since: '0.49.0', set: { '/a': 2 } }`)
+      expect(after).not.toMatch(/pending: ['"\`]demo-cli['"\`], (content|set): \{ ('\/a'|value): [23]/)
+      // Another label, a pending row that is not next, and rows that may hide a pending label stay as they are.
+      expect(after).toContain(`{ since: 'next', pending: 'demo-api', content: { value: 4 } }`)
+      expect(after).toContain(`{ since: '0.47.0', pending: 'demo-cli', content: { value: 9 } }`)
+      expect(after).toContain(`{ ...shared, since: 'next', content: { value: 6 } }`)
+      expect(after).toContain(`{ ...shared, since: 'next', pending: 'demo-cli', content: { value: 7 } }`)
+      expect(after).toContain(`{ since: 'next', pending: LABEL, content: { value: 8 } }`)
+      // A row with no pending is pinned as before.
+      expect(after).toContain(`{ since: '0.49.0', content: { value: 5 } }`)
+      expect(r.stderr).toMatch(/index\.ts:\d+ a spread or computed key may hide "pending", row left as is/)
+      expect(r.stderr).toMatch(/index\.ts:\d+ a spread or computed key may hide another "pending", row left as is/)
+      expect(r.stderr).toMatch(/index\.ts:\d+ "pending" is not a string literal, row left as is/)
+      expect(r.stdout).toContain('pinned facts/demo/index.ts: 4, 3 pending released')
+      expect(r.stdout).toContain('fact-kit pin: 4 "next" pinned to 0.49.0 in 1 file(s), 3 pending row(s) released')
+      // A second run, with the same or another label, changes nothing more.
+      const once = await git(dir, 'diff')
+      const again = await cli(['pin', '--version', '0.49.0', '--release-pending', 'demo-cli', '--cwd', dir])
+      expect(again.stdout).toContain('0 "next" pinned to 0.49.0 in 0 file(s), 0 pending row(s) released')
+      expect(await git(dir, 'diff')).toBe(once)
+    })
+
+    test('takes several labels, and without one keeps every pending row', async () => {
+      const dir = await sample(RELEASE)
+      const plain = await cli(['pin', '--version', '0.49.0', '--cwd', dir])
+      expect(plain.code, plain.stderr).toBe(0)
+      expect(plain.stdout).toContain('fact-kit pin: 1 "next" pinned to 0.49.0 in 1 file(s)\n')
+      expect(plain.stderr).not.toContain('not a string literal')
+      await git(dir, 'checkout', '--', '.')
+      const both = await cli([
+        'pin',
+        '--version',
+        '0.49.0',
+        '--release-pending',
+        'demo-cli',
+        '--release-pending',
+        'demo-api',
+        '--cwd',
+        dir,
+      ])
+      expect(both.code, both.stderr).toBe(0)
+      const after = readFileSync(join(dir, 'facts/demo/index.ts'), 'utf8')
+      expect(after).toContain(`{ since: '0.49.0', content: { value: 4 } }`)
+      expect(both.stdout).toContain('5 "next" pinned to 0.49.0 in 1 file(s), 4 pending row(s) released')
+    })
+
+    test('rejects an empty label and changes nothing', async () => {
+      const dir = await sample(RELEASE)
+      const r = await cli(['pin', '--version', '0.49.0', '--release-pending', '', '--cwd', dir])
+      expect(r.code).toBe(2)
+      expect(r.stderr).toContain('--release-pending expects a label')
+      expect(await git(dir, 'status', '--porcelain')).toBe('')
+    })
+
+    test('leaves a file that check --train accepts', async () => {
+      const source = `export default {
+  describes: { demo: '0.48.0' },
+  facts: [
+    {
+      id: 'demo.cli',
+      variants: [
+        { since: '0.48.0', content: { value: 1 } },
+        { since: 'next', pending: 'demo-cli', content: { value: 2 } },
+      ],
+    },
+    { id: 'demo.api', variants: [{ since: 'next', pending: 'demo-api', content: { value: 3 } }] },
+    { id: 'demo.plain', variants: [{ since: 'next', content: { value: 4 } }] },
+  ],
+}
+`
+      const dir = await sample(source)
+      const codes = async (): Promise<string[]> => {
+        const { stdout } = await cli(['check', '--cwd', dir, '--train', 'demo=0.49.0', '--json'])
+        return (JSON.parse(stdout) as { problems: { code: string }[] }).problems.map((p) => p.code)
+      }
+      // Before pin, train-next finds the next row that is not pending.
+      expect(await codes()).toContain('train-next')
+      const r = await cli(['pin', '--version', '0.49.0', '--release-pending', 'demo-cli', '--cwd', dir])
+      expect(r.code, r.stderr).toBe(0)
+      const after = readFileSync(join(dir, 'facts/demo/index.ts'), 'utf8')
+      expect(after).toContain(`{ since: '0.49.0', content: { value: 2 } }`)
+      expect(after).toContain(`{ since: 'next', pending: 'demo-api', content: { value: 3 } }`)
+      // The sample has other problems (a row in _lib, an untested pending label); train-next is not one of them.
+      expect(await codes()).not.toContain('train-next')
+    })
+  })
+
   test('without oxc-parser it names the package and exits with 2', async () => {
     const dir = await sample()
     const block =
