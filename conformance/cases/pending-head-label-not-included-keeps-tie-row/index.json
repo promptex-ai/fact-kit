@@ -1,0 +1,104 @@
+{
+  "indexFormat": "2.1",
+  "package": "demo-facts",
+  "entry": "sdk",
+  "describes": {
+    "demo": "0.50.0"
+  },
+  "facts": [
+    {
+      "id": "demo.tie",
+      "tool": "demo",
+      "topics": ["t"],
+      "title": "demo.tie",
+      "content": {
+        "value": "top-level"
+      },
+      "source": {
+        "kind": "published"
+      },
+      "variants": [
+        {
+          "since": "0.40.0",
+          "content": {
+            "value": "released"
+          }
+        },
+        {
+          "since": "next",
+          "content": {
+            "value": "merged"
+          }
+        },
+        {
+          "since": "next",
+          "content": {
+            "value": "planned"
+          },
+          "pending": "p"
+        }
+      ]
+    },
+    {
+      "id": "demo.tie-reversed",
+      "tool": "demo",
+      "topics": ["t"],
+      "title": "demo.tie-reversed",
+      "content": {
+        "value": "top-level"
+      },
+      "source": {
+        "kind": "published"
+      },
+      "variants": [
+        {
+          "since": "next",
+          "content": {
+            "value": "planned"
+          },
+          "pending": "p"
+        },
+        {
+          "since": "next",
+          "content": {
+            "value": "merged"
+          }
+        },
+        {
+          "since": "0.40.0",
+          "content": {
+            "value": "released"
+          }
+        }
+      ]
+    },
+    {
+      "id": "demo.platform-first",
+      "tool": "demo",
+      "topics": ["t"],
+      "title": "demo.platform-first",
+      "content": {
+        "value": "top-level"
+      },
+      "source": {
+        "kind": "published"
+      },
+      "variants": [
+        {
+          "since": "next",
+          "content": {
+            "value": "codex"
+          },
+          "platforms": ["codex"]
+        },
+        {
+          "since": "next",
+          "content": {
+            "value": "planned"
+          },
+          "pending": "p"
+        }
+      ]
+    }
+  ]
+}

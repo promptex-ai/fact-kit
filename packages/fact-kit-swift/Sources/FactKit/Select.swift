@@ -177,12 +177,14 @@ private func candidates(_ rows: [Row], _ reader: Reader, _ ctx: Context, _ id: S
   return out
 }
 
-/// Larger bound first, then more conditions.
+/// Larger bound first, then more conditions, then the row that applies through its `pending` label.
 private func rank(_ a: Candidate, _ b: Candidate) -> Int {
   let byBound = Bound.compare(a.bound, b.bound)
   if byBound != 0 { return byBound }
   let (x, y) = (a.row.specificity, b.row.specificity)
-  return x == y ? 0 : (x < y ? -1 : 1)
+  if x != y { return x < y ? -1 : 1 }
+  let (p, q) = (a.row.pending == nil ? 0 : 1, b.row.pending == nil ? 0 : 1)
+  return p == q ? 0 : (p < q ? -1 : 1)
 }
 
 private func chooseRow(_ rows: [Row], _ reader: Reader, _ ctx: Context, _ id: String) throws -> Row? {
@@ -286,8 +288,9 @@ func selectFacts(parsed index: JSONValue, version: String?, include: [String], p
 ///
 /// Each fact has rows (`variants`, or the whole fact as one row). A row applies to the reader when its `since`
 /// has been reached, its `pending` label is included, and its `platforms` and `os` conditions list the reader's
-/// platform and os. Of the rows that apply the one with the largest bound wins, and on a tie the one with more
-/// conditions. A fact without an applying row, or whose `removeIn` has been reached, is left out.
+/// platform and os. Of the rows that apply the one with the largest bound wins, on a tie the one with more
+/// conditions, and on a tie again the one with a `pending` label the reader includes. A fact without an applying
+/// row, or whose `removeIn` has been reached, is left out.
 /// The result keeps the order of the index.
 ///
 /// - Parameters:
