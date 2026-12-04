@@ -1,5 +1,5 @@
 {
-  "packages/fact-kit-js": "0.15.1-alpha.1",
+  "packages/fact-kit-js": "0.15.1",
   "facts": "0.10.0",
   "packages/fact-kit-py": "0.5.1",
   "packages/fact-kit-rs": "0.5.1",

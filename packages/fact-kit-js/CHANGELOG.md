@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.15.1-alpha.1...fact-kit-js/v0.15.1) (2026-12-04)
+
+
+### chore
+
+* **release/v0.10:** fact-kit-js 0.15.1 ([86e2afb](https://github.com/promptex-ai/fact-kit/commit/86e2afbb95b227420804f46494349bf153f9bea5))
+
 ## [0.15.1-alpha.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.15.0...fact-kit-js/v0.15.1-alpha.1) (2026-12-04)
 
 
