@@ -1,0 +1,25 @@
+{
+  "facts": [
+    {
+      "id": "demo.platform-first",
+      "content": {
+        "value": "codex"
+      },
+      "since": "next"
+    },
+    {
+      "id": "demo.tie",
+      "content": {
+        "value": "planned"
+      },
+      "since": "next"
+    },
+    {
+      "id": "demo.tie-reversed",
+      "content": {
+        "value": "planned"
+      },
+      "since": "next"
+    }
+  ]
+}
