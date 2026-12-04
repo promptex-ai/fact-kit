@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1-alpha.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.15.0...fact-kit-js/v0.15.1-alpha.1) (2026-12-04)
+
+
+### Fixed
+
+* 讀者 include 的 pending 列在同一個界線上勝過沒有 pending 的列 ([#139](https://github.com/promptex-ai/fact-kit/issues/139)) ([5f3899f](https://github.com/promptex-ai/fact-kit/commit/5f3899f585b957456b04ca5c9dd610f847cd07a2))
+
 ## [0.15.0](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.15.0-alpha.1...fact-kit-js/v0.15.0) (2026-12-03)
 
 
