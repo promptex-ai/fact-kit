@@ -33,15 +33,11 @@
     "packages/fact-kit-js": {
       "component": "fact-kit-js",
       "release-type": "node"
-    },
-    "facts": {
-      "component": "fact-kit-facts",
-      "release-type": "node"
     }
   },
   "plugins": [],
   "versioning": "prerelease",
   "prerelease-type": "alpha.1",
-  "prerelease": false,
-  "last-release-sha": "f40f3e683851b42766dab9849c370a2912c2b609"
+  "prerelease": true,
+  "last-release-sha": "b1e6f82c5f263b22f206c81151e9ddedc7631988"
 }
