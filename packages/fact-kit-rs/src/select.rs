@@ -228,9 +228,11 @@ fn candidates<'r, 'a>(
     Ok(out)
 }
 
-/// Larger bound first, then more conditions.
+/// Larger bound first, then more conditions, then the row that applies through its `pending` label.
 fn rank(a: &Candidate, b: &Candidate) -> Ordering {
-    compare_bounds(&a.bound, &b.bound).then_with(|| specificity(a.row).cmp(&specificity(b.row)))
+    compare_bounds(&a.bound, &b.bound)
+        .then_with(|| specificity(a.row).cmp(&specificity(b.row)))
+        .then_with(|| present(a.row.pending).is_some().cmp(&present(b.row.pending).is_some()))
 }
 
 fn canonical(value: &Value) -> String {
@@ -274,7 +276,8 @@ fn canonical_row(row: &Row) -> String {
     canonical(&Value::Object(map))
 }
 
-/// The row that applies: the largest bound, then the more specific condition, then the smaller canonical text.
+/// The row that applies: the largest bound, then the more specific condition, then the included `pending` row,
+/// then the smaller canonical text.
 fn choose_row<'r, 'a>(
     rows: &'r [Row<'a>],
     reader: &Reader,
@@ -406,9 +409,9 @@ fn removed(fact: &Map<String, Value>, reader: &Reader, latest: Option<&Version>)
 ///
 /// Each fact has rows (`variants`, or the whole fact as one row). A row applies to the reader when its
 /// `since` has been reached, its `pending` label is included, and its `platforms` and `os` conditions list
-/// the reader's platform and os. Of the rows that apply the one with the largest bound wins, and on a tie the
-/// one with more conditions. A fact without an applying row, or whose `removeIn` has been reached, is left
-/// out. The result keeps the order of the index.
+/// the reader's platform and os. Of the rows that apply the one with the largest bound wins, on a tie the one
+/// with more conditions, and on a tie again the one with a `pending` label the reader includes. A fact without
+/// an applying row, or whose `removeIn` has been reached, is left out. The result keeps the order of the index.
 pub fn select_facts(
     index: &Value,
     options: &SelectOptions,

@@ -110,6 +110,8 @@ export interface Candidate {
   row: Row
   index: number
   bound: Bound
+  /** 1 when the row applies because the reader includes its `pending` label, else 0. */
+  pending: 0 | 1
 }
 
 /** The rows that apply to the reader, each with its bound. */
@@ -122,16 +124,16 @@ function candidates(rows: readonly Row[], reader: Reader, ctx: Context, id: stri
       if (row.os && (ctx.os === undefined || !row.os.includes(ctx.os))) continue
     }
     const bound = boundOf(row.since, reader, id)
-    if (bound) out.push({ row, index, bound })
+    if (bound) out.push({ row, index, bound, pending: row.pending !== undefined && !ctx.ignoreConditions ? 1 : 0 })
   }
   return out
 }
 
-/** Larger bound first, then more conditions. */
+/** Larger bound first, then more conditions, then the row whose `pending` label the reader includes. */
 const rank = (a: Candidate, b: Candidate): number =>
-  compareBounds(a.bound, b.bound) || specificity(a.row) - specificity(b.row)
+  compareBounds(a.bound, b.bound) || specificity(a.row) - specificity(b.row) || a.pending - b.pending
 
-/** The row that applies: the largest bound, then the more specific platform condition. */
+/** The row that applies: the largest bound, then the more specific condition, then the included `pending` row. */
 function chooseCandidate(rows: readonly Row[], reader: Reader, ctx: Context, id: string): Candidate | undefined {
   let best: Candidate | undefined
   for (const c of candidates(rows, reader, ctx, id)) {
@@ -216,8 +218,9 @@ function removed(fact: Fact, reader: Reader, latest: Semver | undefined): boolea
  *
  * Each fact has rows (`variants`, or the whole fact as one row). A row applies to the reader when its `since`
  * has been reached, its `pending` label is included, and its `platforms` and `os` conditions list the reader's
- * platform and os. Of the rows that apply the one with the largest bound wins, and on a tie the one with more
- * conditions. A fact without an applying row, or whose `removeIn` has been reached, is left out.
+ * platform and os. Of the rows that apply the one with the largest bound wins, on a tie the one with more
+ * conditions, and on a tie again the one with a `pending` label the reader includes. A fact without an applying
+ * row, or whose `removeIn` has been reached, is left out.
  * The result keeps the order of the index.
  */
 export function selectFacts(index: FactIndex, options: SelectOptions = {}): SelectedFact[] {
@@ -277,7 +280,8 @@ export interface BoundaryReader {
  * The readers to try against the rows of one or more facts, in the order `ambiguousRows` tries them. The versions
  * are `head`, the latest published, and for every version a row names that version, the next patch and the first
  * version of the next line. Each is combined with every platform, os and pending label the rows name, with none,
- * and with a platform and an os that no row names.
+ * and with a platform and an os that no row names. Pending labels are tried one at a time: rows with two different
+ * labels are alternatives, not a tie.
  */
 export function boundaryReaders(rows: readonly Row[]): BoundaryReader[] {
   const readers: Reader[] = [{ kind: 'head' }, { kind: 'latest' }]
@@ -313,8 +317,8 @@ export function boundaryReaders(rows: readonly Row[]): BoundaryReader[] {
 }
 
 /**
- * Two rows of one fact that some reader can not tell apart: that reader gets both with the same bound and the
- * same number of conditions, and nothing ranks above them. The readers tried are those of {@link boundaryReaders}.
+ * Two rows of one fact that some reader can not tell apart: that reader gets both with the same bound, the same
+ * number of conditions and, for both or neither, a `pending` label it includes, and nothing ranks above them. The readers tried are those of {@link boundaryReaders}.
  * Returns the positions of the two rows.
  * Returns undefined when the fact has no such pair, or when a `since` is not a version (`check` reports that).
  */

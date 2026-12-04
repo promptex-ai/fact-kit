@@ -211,16 +211,28 @@ type candidate struct {
 	bound bound
 }
 
-// rank orders two candidates: the larger bound first, then the one with more conditions.
+// rank orders two candidates: the larger bound first, then the one with more conditions, then the one that applies
+// through its pending label.
 func rank(a, b candidate) int {
 	if c := compareBounds(a.bound, b.bound); c != 0 {
 		return c
 	}
-	return sign(a.row.specificity() - b.row.specificity())
+	if c := sign(a.row.specificity() - b.row.specificity()); c != 0 {
+		return c
+	}
+	return sign(a.row.pendingWeight() - b.row.pendingWeight())
+}
+
+// pendingWeight is 1 for a row with a pending label. Such a row is a candidate only when the reader includes it.
+func (r row) pendingWeight() int {
+	if r.pending.Exists() {
+		return 1
+	}
+	return 0
 }
 
 // chooseRow returns the row that applies to the reader: the largest bound, then the more specific one, then the
-// smaller canonical text, so the result does not depend on the order of the rows.
+// included pending row, then the smaller canonical text, so the result does not depend on the order of the rows.
 func chooseRow(rows []row, rd reader, opts SelectOptions, id string) (*row, error) {
 	var best *candidate
 	for _, r := range rows {
@@ -366,8 +378,9 @@ func removed(fact object, rd reader, latest *semver.Version) bool {
 //
 // Each fact has rows (its variants, or the whole fact as one row). A row applies to the reader when its since
 // has been reached, its pending label is included, and its platforms and os conditions list the reader's
-// platform and os. Of the rows that apply, the one with the largest bound wins, and on a tie the one with more
-// conditions. A fact without an applying row, or whose when.removeIn has been reached, is left out.
+// platform and os. Of the rows that apply, the one with the largest bound wins, on a tie the one with more
+// conditions, and on a tie again the one with a pending label the reader includes. A fact without an applying
+// row, or whose when.removeIn has been reached, is left out.
 // The result keeps the order of the index. Errors are *FactReadError.
 func SelectFacts(index []byte, opts SelectOptions) ([]SelectedFact, error) {
 	facts, _, err := parseIndex(index, "the index")

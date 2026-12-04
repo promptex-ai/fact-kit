@@ -142,7 +142,12 @@ def _choose_row(
         if best is None:
             best = (row, bound)
             continue
-        order = _compare_bounds(bound, best[1]) or _specificity(row) - _specificity(best[0])
+        # A row that applies through its `pending` label ranks above one without, after the bound and conditions.
+        order = (
+            _compare_bounds(bound, best[1])
+            or _specificity(row) - _specificity(best[0])
+            or ("pending" in row) - ("pending" in best[0])
+        )
         # Equal rows are an author mistake that `check` reports. The canonical text keeps the result stable.
         if order > 0 or (order == 0 and _utf16(_canonical(row)) < _utf16(_canonical(best[0]))):
             best = (row, bound)
@@ -218,8 +223,9 @@ def select_facts(
 
     Each fact has rows (``variants``, or the whole fact as one row). A row applies when its ``since`` has been
     reached, its ``pending`` label is included, and its ``platforms`` and ``os`` list the reader's. Of the rows
-    that apply the one with the largest bound wins, then the one with more conditions. A fact without an
-    applying row, or whose ``removeIn`` has been reached, is left out. The result keeps the order of the index.
+    that apply the one with the largest bound wins, then the one with more conditions, then the one with a
+    ``pending`` label the reader includes. A fact without an applying row, or whose ``removeIn`` has been
+    reached, is left out. The result keeps the order of the index.
     Each returned dict is the fact with ``variants`` replaced by ``content``, ``since`` and ``stability``
     of the chosen row.
     """
