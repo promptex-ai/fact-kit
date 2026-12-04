@@ -38,6 +38,6 @@
   "plugins": [],
   "versioning": "prerelease",
   "prerelease-type": "alpha.1",
-  "prerelease": true,
+  "prerelease": false,
   "last-release-sha": "b1e6f82c5f263b22f206c81151e9ddedc7631988"
 }
