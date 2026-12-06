@@ -2063,7 +2063,7 @@ const facts: FactDecl[] = [
         },
       },
       {
-        since: 'next',
+        since: '0.16.0-alpha.1',
         set: {
           '/diff/summary':
             'List the fact ids added, removed and changed between two index.json files. With --impact, list instead what a change to one fact reaches. With --published, check instead that the rows the old index already published were not rewritten or dropped.',

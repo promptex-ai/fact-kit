@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.16.0](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.16.0-alpha.1...fact-kit-js/v0.16.0) (2026-12-06)
+
+
+### chore
+
+* **release/v0.11:** fact-kit-js 0.16.0 ([c87f001](https://github.com/promptex-ai/fact-kit/commit/c87f001573f95ac0731ac6b1ba13c681fbedd27e))
+
+## [0.16.0-alpha.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.15.1...fact-kit-js/v0.16.0-alpha.1) (2026-12-06)
+
+
+### Added
+
+* **kit:** diff 加 --published 擋下改寫已發布的 fact 列 ([#143](https://github.com/promptex-ai/fact-kit/issues/143)) ([444b266](https://github.com/promptex-ai/fact-kit/commit/444b266ac2d02254e090efb5dab19e155899780a))
+
+
+### Fixed
+
+* 讀者 include 的 pending 列在同一個界線上勝過沒有 pending 的列 ([#139](https://github.com/promptex-ai/fact-kit/issues/139)) ([7ccc6cb](https://github.com/promptex-ai/fact-kit/commit/7ccc6cb6bfe332bedc4f511cdd84cb2442a7785d))
+
 ## [0.15.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.15.1-alpha.1...fact-kit-js/v0.15.1) (2026-12-04)
 
 
