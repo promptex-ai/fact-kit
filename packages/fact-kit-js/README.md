@@ -44,6 +44,7 @@ fact-kit check [--cwd dir] [--config file] [--facts-dir dir] [--examples-dir dir
 fact-kit build [--cwd dir] [--facts-dir dir] [--out-dir dir] [--write-exports] [--accept-upstream]
 fact-kit diff <old> <new> [--json]
 fact-kit diff --impact <id> [--cwd dir] [--json]
+fact-kit diff --published <old> <new> [--json]
 fact-kit pin --version <v> [--release-pending label]... [--cwd dir] [--config file] [--facts-dir dir]
 fact-kit merge-since [--cwd dir]
 ```
@@ -144,6 +145,28 @@ root), `component` is the component package, and `derivedFrom` and `movedTo` tha
 read them. Each component's `dist/examples.json` (see [Examples](#examples)) is copied to `dist/<sub-path>/examples.json`
 (`dist/examples.json` for the root) with `package` set to the aggregate name, and `./<sub-path>/examples.json`
 (`./examples.json`) is added to `exports`.
+
+### Published rows that must not change
+
+`fact-kit diff --published <old> <new>` fails when a row that `<old>` already published is rewritten or dropped in
+`<new>`. `<old>` and `<new>` are `index.json` files, or directories that hold one, for example the index of the last
+release and the one you just built. It checks only the rows of `<old>` whose `since` is a version and that have no
+`pending`. A `since` array that has `'next'` is not out yet, so it is not checked. A fact without `variants` is one
+row at `when.since`, `when.platforms` and `when.os`, and with no `when.since` it counts as published.
+
+A row is found in `<new>` by fact id, `since` as written (a string or an array), `platforms` and `os`. Its `content`
+and `stability` must be equal, and the order of object keys does not count. Rows that only `<new>` has, such as a new
+`next` row, or a `next` pinned to a version, are not checked. Nothing else is compared: not the `title`,
+`description`, `topics`, `tool`, `source`, `derivedFrom` or `verify` of the fact, not its top-level `content`, and not
+`when.deprecatedIn`, `when.removeIn`, `when.replacement` or `when.movedTo`. A fact that was renamed or moved counts as
+removed.
+
+Each problem is printed on stderr with the fact id and the `since` of the row, and the exit code is 1. The code of a
+problem is `row-changed` (content or stability was rewritten), `row-removed` (the fact is still there, the row is
+not) or `fact-removed` (the whole fact is gone). With no problem it prints one `ok` line on stdout and exits with 0.
+Bad usage (not two paths, or with `--impact` or `--cwd`) and a file that can not be read exit with 2. With `--json`
+it prints `{ ok, compared, violations: [{ code, id, since, platforms?, os?, message }] }` on stdout instead, and the
+exit code stays the same.
 
 ### Impact of a change
 
@@ -794,7 +817,8 @@ from the package entry.
 one. `version` is the installed fact package's version, for citing where a fact came from.
 
 `diffIndexFiles(oldPath, newPath)` and `diffIndexes(old, new)` list the added, removed and changed ids
-between two builds, the same as `fact-kit diff`.
+between two builds, the same as `fact-kit diff`. `checkPublished(oldFacts, newFacts)` and
+`checkPublishedFiles(oldPath, newPath)` return `{ compared, violations }`, the same as `fact-kit diff --published`.
 
 ## Converting
 
