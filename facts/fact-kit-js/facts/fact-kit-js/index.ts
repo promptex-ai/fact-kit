@@ -2062,6 +2062,24 @@ const facts: FactDecl[] = [
           ],
         },
       },
+      {
+        since: 'next',
+        set: {
+          '/diff/summary':
+            'List the fact ids added, removed and changed between two index.json files. With --impact, list instead what a change to one fact reaches. With --published, check instead that the rows the old index already published were not rewritten or dropped.',
+          '/diff/published':
+            'Takes `<old> <new>`, and not `--impact` or `--cwd`. Compares only the rows of the old index whose `since` is a version (a string, or an array without `next`) and that have no `pending`. A fact without `variants` is one row, with `when.since`, `when.platforms` and `when.os`, and with no `when.since` it counts as published. A row is found in the new index by fact id, `since` as written, `platforms` and `os`, and its `content` and `stability` must be equal (key order does not count). Rows that only the new index has are not checked. A published row, or its whole fact, that the new index lacks is reported apart from one that was rewritten, as `row-removed`, `fact-removed` and `row-changed`. A renamed or moved fact counts as removed. Other fields of the fact, `when.deprecatedIn`, `when.removeIn`, `when.replacement` and `when.movedTo` are not compared. Each problem is printed on stderr with the fact id and its `since`, and the command exits with 1. When all published rows are as before it prints one `ok` line on stdout and exits with 0. With `--json` it prints `{ ok, compared, violations: [{ code, id, since, platforms?, os?, message }] }` on stdout instead.',
+        },
+        add: {
+          '/diff/options': [
+            {
+              flag: '--published',
+              summary:
+                'Take `<old> <new>`, and report a published row of `<old>` that `<new>` rewrites or drops. Exit code 0 when none, 1 when there is one, 2 when it is used with `--impact` or `--cwd`, or without exactly two paths.',
+            },
+          ],
+        },
+      },
     ),
   }),
   fact({

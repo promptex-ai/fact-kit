@@ -194,6 +194,10 @@ describe('fact-kit.cli', () => {
     expect((await cli(['pin', '--version', '1.0.0', '--cwd', dir])).code).toBe(0)
     expect((await cli(['pin', '--version', '1.0.0', '--release-pending', '', '--cwd', dir])).code).toBe(2)
     expect((await cli(['pin', '--version', '1.0.0', '--release-pending', 'x', '--cwd', dir])).code).toBe(0)
+    expect((await cli(['diff', '--published', 'only-one'])).code).toBe(2)
+    expect((await cli(['diff', '--published', '--impact', 'x.a'])).code).toBe(2)
+    expect((await cli(['diff', '--published', '--cwd', dir, 'a.json', 'b.json'])).code).toBe(2)
+    expect((await cli(['diff', '--published', join(dir, 'none.json'), join(dir, 'none.json')])).code).toBe(2)
     expect((await cli(['merge-since', '--cwd', dir])).code).toBe(2)
     expect((await cli(['--help'])).code).toBe(0)
     writeTree(dir, {
@@ -210,6 +214,24 @@ describe('fact-kit.cli', () => {
     writeTree(dir, { 'a.json': index(['x.a', 'x.b']), 'b.json': index(['x.b', 'x.c']) })
     const { stdout } = await cli(['diff', join(dir, 'a.json'), join(dir, 'b.json'), '--json'])
     expect(Object.keys(JSON.parse(stdout)).sort()).toEqual(['added', 'changed', 'removed'])
+  })
+
+  it('reports a rewritten published row with diff --published, as the cli fact says', async () => {
+    const dir = makeTmp('cli-published')
+    const row = (since: string, value: number) => ({ since, content: { value } })
+    const fact = (variants: unknown[]) => ({ id: 'x.a', variants })
+    writeTree(dir, {
+      'old.json': { facts: [fact([row('1.0.0', 1), row('next', 2)])] },
+      'same.json': { facts: [fact([row('1.0.0', 1), row('next', 3)])] },
+      'edited.json': { facts: [fact([row('1.0.0', 9), row('next', 2)])] },
+    })
+    const old = join(dir, 'old.json')
+    expect((await cli(['diff', '--published', old, join(dir, 'same.json')])).code).toBe(0)
+    const bad = await cli(['diff', '--published', old, join(dir, 'edited.json')])
+    expect(bad.code).toBe(1)
+    expect(bad.stderr).toContain('x.a')
+    expect(commands.diff.published).toContain('exits with 1')
+    expect(commands.diff.options.map((o: { flag: string }) => o.flag)).toContain('--published')
   })
 
   it('prints the version of package.json', async () => {
@@ -551,7 +573,10 @@ describe('fact-kit.module-api', () => {
       expect((fact.variants ?? []).filter((v) => v.since === '0.15.0-alpha.1').length, fact.id).toBe(
         fact.id === 'fact-kit.cli' ? 1 : 0,
       )
-      expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBe(0)
+      // The next row: `diff --published`.
+      expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBe(
+        fact.id === 'fact-kit.cli' ? 1 : 0,
+      )
       expect(fact.when?.since, fact.id).not.toBe('next')
     }
     const changed = specIndex.facts.filter((f) => f.variants?.some((v) => v.since === '0.8.0')).map((f) => f.id)

@@ -12,7 +12,7 @@ export interface IndexDiff {
 }
 
 /** JSON with object keys sorted, so key order never counts as a change. */
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
@@ -40,13 +40,15 @@ export function diffIndexes(oldIndex: { facts: readonly Fact[] }, newIndex: { fa
   return diffFacts(oldIndex.facts, newIndex.facts)
 }
 
+/** Reads an index.json file, or the one in a directory, and returns its facts. */
+export async function loadIndexFacts(path: string): Promise<{ facts: Fact[] }> {
+  const file = (await stat(path)).isDirectory() ? join(path, 'index.json') : path
+  const parsed = JSON.parse(await readFile(file, 'utf8')) as { facts?: Fact[] }
+  if (!Array.isArray(parsed.facts)) throw new Error(`${file} is not a fact index`)
+  return { facts: parsed.facts }
+}
+
 /** Reads two index.json files (or directories holding one) and compares them. */
 export async function diffIndexFiles(oldPath: string, newPath: string): Promise<IndexDiff> {
-  const load = async (path: string) => {
-    const file = (await stat(path)).isDirectory() ? join(path, 'index.json') : path
-    const parsed = JSON.parse(await readFile(file, 'utf8')) as { facts?: Fact[] }
-    if (!Array.isArray(parsed.facts)) throw new Error(`${file} is not a fact index`)
-    return { facts: parsed.facts }
-  }
-  return diffIndexes(await load(oldPath), await load(newPath))
+  return diffIndexes(await loadIndexFacts(oldPath), await loadIndexFacts(newPath))
 }

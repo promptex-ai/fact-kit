@@ -6,6 +6,7 @@ import { impactOf } from './impact.ts'
 import { InputError, LoadError } from './load.ts'
 import { mergeSince } from './merge-since.ts'
 import { pinVersion } from './pin.ts'
+import { checkPublishedFiles } from './published.ts'
 import { checkProject, parseTrain } from './project.ts'
 import type { CheckProjectOptions } from './project.ts'
 
@@ -22,6 +23,8 @@ Commands
                         aggregate package ("aggregate" in the config) copy its components' indexes into dist/
   diff <old> <new>      List the fact ids added, removed and changed between two index.json files
   diff --impact <id>    List the facts computed from a fact, and the docs, code and examples that read it
+  diff --published <old> <new>
+                        Fail when a row the old index already published is rewritten or dropped in the new one
   pin --version <v>     Turn every "next" in the "since" of the rows (not the pending ones) into <v>
   merge-since           After "git merge", settle the conflicts that differ only in "since" and rewrite
                         the rows the merged-in side added
@@ -50,6 +53,12 @@ Options for diff
   --json                Print the result as JSON
   --impact <id>         Report what a change to this fact reaches, instead of comparing two files
   --cwd <dir>           With --impact: the aggregate package directory (default: current directory)
+  --published           Compare only the rows of <old> whose "since" is a version and that have no "pending", by
+                        fact id, "since", "platforms" and "os": their content and stability must not change and
+                        they must not disappear. Rows only <new> has are fine. With --json, print
+                        { ok, compared, violations }
+
+  Exit code of diff --published: 0 no published row changed, 1 a published row changed or is gone, 2 bad usage or input
 
 Options for pin
   --version <v>         The version "next" becomes; a semver version, a pre-release is pinned whole. Required, once
@@ -153,9 +162,35 @@ async function runBuild(argv: string[], io: CliIo): Promise<number> {
 async function runDiff(argv: string[], io: CliIo): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
-    options: { json: { type: 'boolean' }, impact: { type: 'string' }, cwd: { type: 'string' } },
+    options: {
+      json: { type: 'boolean' },
+      impact: { type: 'string' },
+      cwd: { type: 'string' },
+      published: { type: 'boolean' },
+    },
     allowPositionals: true,
   })
+  if (values.published) {
+    if (values.impact !== undefined || values.cwd !== undefined) {
+      io.err('fact-kit diff: --published takes <old> <new>, and not --impact or --cwd\n')
+      return 2
+    }
+    if (positionals.length !== 2) {
+      io.err('fact-kit diff: --published expects <old> <new>\n')
+      return 2
+    }
+    const { compared, violations } = await checkPublishedFiles(positionals[0] as string, positionals[1] as string)
+    if (values.json) io.out(`${JSON.stringify({ ok: violations.length === 0, compared, violations }, null, 2)}\n`)
+    else if (violations.length === 0) {
+      io.out(`fact-kit diff --published: ok (${compared} published row${compared === 1 ? '' : 's'} compared)\n`)
+    } else {
+      for (const v of violations) io.err(`${v.code}: ${v.message}\n`)
+      io.err(
+        `fact-kit diff --published: ${violations.length} published row${violations.length === 1 ? '' : 's'} broken\n`,
+      )
+    }
+    return violations.length > 0 ? 1 : 0
+  }
   if (values.impact !== undefined) {
     if (positionals.length > 0) {
       io.err('fact-kit diff: --impact takes a fact id and no files\n')
