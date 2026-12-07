@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1-alpha.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.16.0...fact-kit-js/v0.16.1-alpha.1) (2026-12-07)
+
+
+### Fixed
+
+* **kit:** validated-by 只驗未發布的 fact 列 ([#147](https://github.com/promptex-ai/fact-kit/issues/147)) ([266cad0](https://github.com/promptex-ai/fact-kit/commit/266cad0edeec8b175a228295da57f72faa16cdd5))
+
 ## [0.16.0](https://github.com/promptex-ai/fact-kit/compare/fact-kit-js/v0.16.0-alpha.1...fact-kit-js/v0.16.0) (2026-12-06)
 
 
