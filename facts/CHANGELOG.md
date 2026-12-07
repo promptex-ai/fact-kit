@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.11.1-alpha.1...fact-kit-facts/v0.11.1) (2026-12-07)
+
+
+### chore
+
+* **release/v0.11:** fact-kit-facts 0.11.1 ([27c45c1](https://github.com/promptex-ai/fact-kit/commit/27c45c1eb4a95cd8060034fed18e661084c0f5fd))
+
+## [0.11.1-alpha.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.11.0...fact-kit-facts/v0.11.1-alpha.1) (2026-12-07)
+
+
+### Fixed
+
+* **kit:** validated-by 只驗未發布的 fact 列 ([#147](https://github.com/promptex-ai/fact-kit/issues/147)) ([266cad0](https://github.com/promptex-ai/fact-kit/commit/266cad0edeec8b175a228295da57f72faa16cdd5))
+
 ## [0.11.0](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.11.0-alpha.1...fact-kit-facts/v0.11.0) (2026-12-06)
 
 
