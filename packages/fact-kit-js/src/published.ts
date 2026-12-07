@@ -3,6 +3,7 @@ import { InputError } from './load.ts'
 import { factRows } from './select.ts'
 import type { Row } from './select.ts'
 import type { Fact, Since } from './types.ts'
+import { compareVersions, parseVersion } from './version.ts'
 
 /** How a published row broke: its content or stability changed, the row is gone, or the whole fact is gone. */
 export type PublishedCode = 'row-changed' | 'row-removed' | 'fact-removed'
@@ -23,12 +24,29 @@ export interface PublishedResult {
   violations: PublishedViolation[]
 }
 
-/** A row is published when its `since` is a version. `next`, or an array that has `next`, is not out yet. */
-function isPublished(row: Row): boolean {
-  if (row.pending !== undefined) return false
-  if (row.since === undefined) return true
-  const list = Array.isArray(row.since) ? row.since : [row.since]
-  return !list.includes('next')
+/** Extra conditions for {@link isPublishedRow}. Both are optional and checked on their own. */
+export interface PublishedBounds {
+  /** The version the index describes. Every version of `since` must be not newer than it. */
+  describes?: string
+  /** The version of the train being released for the component. Every version of `since` must be older than it. */
+  train?: string
+}
+
+/**
+ * A row is published when it has no `pending` and its `since` is there and all versions: a row without `since`,
+ * `next`, an array that has `next`, or a text that is not a version is not published. `bounds` adds the conditions
+ * of `validated-by`. `diff --published` and `validated-by` share this one rule.
+ */
+export function isPublishedRow(row: Pick<Row, 'since' | 'pending'>, bounds: PublishedBounds = {}): boolean {
+  if (row.pending !== undefined || row.since === undefined) return false
+  const list: unknown[] = Array.isArray(row.since) ? row.since : [row.since]
+  const versions = list.filter((v): v is string => typeof v === 'string' && parseVersion(v) !== undefined)
+  if (versions.length !== list.length || list.includes('next')) return false
+  if (bounds.describes !== undefined && versions.some((v) => compareVersions(v, bounds.describes as string) > 0)) {
+    return false
+  }
+  if (bounds.train !== undefined && versions.some((v) => compareVersions(v, bounds.train as string) >= 0)) return false
+  return true
 }
 
 const identityOf = (id: string, row: Row): string =>
@@ -62,7 +80,7 @@ export function checkPublished(oldFacts: readonly Fact[], newFacts: readonly Fac
   const violations: PublishedViolation[] = []
   let compared = 0
   for (const f of oldFacts) {
-    const published = factRows(f).filter(isPublished)
+    const published = factRows(f).filter((r) => isPublishedRow(r))
     if (published.length === 0) continue
     compared += published.length
     const gone = !after.has(f.id)

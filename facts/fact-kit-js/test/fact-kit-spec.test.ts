@@ -577,7 +577,10 @@ describe('fact-kit.module-api', () => {
       expect((fact.variants ?? []).filter((v) => v.since === '0.16.0-alpha.1').length, fact.id).toBe(
         fact.id === 'fact-kit.cli' ? 1 : 0,
       )
-      expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBe(0)
+      // The next row: `validated-by` checks unpublished rows only, and `diff --published` skips rows without `since`.
+      expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBe(
+        ['fact-kit.cli', 'fact-kit.validated-by'].includes(fact.id) ? 1 : 0,
+      )
       expect(fact.when?.since, fact.id).not.toBe('next')
     }
     const changed = specIndex.facts.filter((f) => f.variants?.some((v) => v.since === '0.8.0')).map((f) => f.id)

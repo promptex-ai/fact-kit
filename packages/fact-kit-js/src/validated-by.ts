@@ -1,7 +1,8 @@
 import { dirname } from 'node:path'
-import { schemaFileOfRef, walkRefs } from './check.ts'
+import { componentOf, schemaFileOfRef, walkRefs } from './check.ts'
 import type { IndexInput } from './check.ts'
 import { readSchemas } from './load.ts'
+import { isPublishedRow } from './published.ts'
 import { loadInstalledIndex } from './read.ts'
 import type { Fact, FactIndex, Problem } from './types.ts'
 import { validateAgainstSchema } from './validate.ts'
@@ -69,18 +70,37 @@ function reachableFiles(schema: unknown, available: readonly SchemaFile[]): Sche
   return [...out.values()]
 }
 
+export interface ValidatedByOptions {
+  /** Component -> version of the train being released, as `--train` gives it. */
+  train?: Record<string, string>
+}
+
 /**
  * The `validated-by` rule: every value of a source fact that writes `validatedBy` must fit the `content.schema` of
- * the fact it names. The named package is read from `indexes` when one of them holds the spec, and from the
+ * the fact it names. Only unpublished rows are checked, see {@link isPublishedRow}: a row without `since` is
+ * checked, and a row is published only when its `since` is all versions, it has no `pending`, no version is newer
+ * than the `describes` of its index and every version is older than the `--train` version of its component. The named package is read from `indexes` when one of them holds the spec, and from the
  * `node_modules` of `cwd` otherwise. Only `check` calls this, so `build` never fails on it.
  */
-export async function validatedByProblems(indexes: readonly IndexInput[], cwd: string): Promise<Problem[]> {
+export async function validatedByProblems(
+  indexes: readonly IndexInput[],
+  cwd: string,
+  options: ValidatedByOptions = {},
+): Promise<Problem[]> {
   const problems: Problem[] = []
   const sources = new Sources(indexes, cwd)
   for (const input of indexes) {
     if (!input.source) continue
     const head = input.index as Partial<FactIndex> | null
     const facts = Array.isArray(head?.facts) ? head.facts : []
+    const described = Object.values(head?.describes ?? {})
+    const describes = described.length === 1 && typeof described[0] === 'string' ? described[0] : undefined
+    const component = componentOf(head)
+    const train = component !== undefined ? options.train?.[component] : undefined
+    const bounds = {
+      ...(describes !== undefined ? { describes } : {}),
+      ...(train !== undefined ? { train } : {}),
+    }
     for (const [i, raw] of facts.entries()) {
       const fact = raw as Partial<Fact> | null
       if (typeof fact?.id !== 'string' || typeof fact.validatedBy !== 'string') continue
@@ -117,9 +137,15 @@ export async function validatedByProblems(indexes: readonly IndexInput[], cwd: s
       }
 
       const rows = Array.isArray(fact.variants)
-        ? fact.variants.map((v, k) => ({ content: v?.content, pointer: `/variants/${k}/content` }))
-        : [{ content: fact.content, pointer: '/content' }]
-      for (const { content, pointer } of rows) {
+        ? fact.variants.map((v, k) => ({
+            content: v?.content,
+            pointer: `/variants/${k}/content`,
+            since: v?.since,
+            pending: v?.pending,
+          }))
+        : [{ content: fact.content, pointer: '/content', since: fact.when?.since, pending: undefined }]
+      for (const { content, pointer, since, pending } of rows) {
+        if (isPublishedRow({ since, ...(pending !== undefined ? { pending } : {}) }, bounds)) continue
         const value = (content as { value?: unknown } | undefined)?.value
         if (value === undefined) continue
         let issues
