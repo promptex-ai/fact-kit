@@ -34,12 +34,13 @@ export interface PublishedBounds {
 
 /**
  * A row is published when it has no `pending` and its `since` is there and all versions: a row without `since`,
- * `next`, an array that has `next`, or a text that is not a version is not published. `bounds` adds the conditions
+ * an empty array, `next`, an array that has `next`, or a text that is not a version is not published. `bounds` adds the conditions
  * of `validated-by`. `diff --published` and `validated-by` share this one rule.
  */
 export function isPublishedRow(row: Pick<Row, 'since' | 'pending'>, bounds: PublishedBounds = {}): boolean {
   if (row.pending !== undefined || row.since === undefined) return false
   const list: unknown[] = Array.isArray(row.since) ? row.since : [row.since]
+  if (list.length === 0) return false
   const versions = list.filter((v): v is string => typeof v === 'string' && parseVersion(v) !== undefined)
   if (versions.length !== list.length || list.includes('next')) return false
   if (bounds.describes !== undefined && versions.some((v) => compareVersions(v, bounds.describes as string) > 0)) {

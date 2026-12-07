@@ -341,6 +341,37 @@ describe('validated-by: only unpublished rows are checked', () => {
   })
 })
 
+describe('validated-by: bounds that are missing or not usable', () => {
+  const files = () => shapesPackage([schemaFact('shapes.person', { schema: person })])
+  const row = (since: unknown) => ({ since, content: { value: { name: 1 } } })
+  const variants = [row('1.0.0'), row('next')]
+  const at = (r: Run) => validatedBy(r).map((p) => p.location?.split('#')[1]?.replace(/\/value\/name$/, '/value'))
+
+  test('a describes that is not a version does not throw, and the unpublished row is still reported', async () => {
+    const r = await check({
+      ...files(),
+      'facts/a/index.ts': entryAt('latest', [valueFact('rows', named, { variants })]),
+    })
+    expect(r.stderr).toBe('')
+    expect(at(r)).toEqual(['/facts/0/variants/1/content/value'])
+    const train = await check(
+      { ...files(), 'facts/a/index.ts': entryAt('1.2.0', [valueFact('rows', named, { variants })]) },
+      ['--train', 'demo=1.1.0'],
+    )
+    expect(at(train)).toEqual(['/facts/0/variants/1/content/value'])
+  })
+
+  test('with two entries in describes the describes limit is not applied, and --train finds no component', async () => {
+    const source = `export default ${JSON.stringify({
+      describes: { demo: '1.0.0', other: '1.0.0' },
+      facts: [valueFact('rows', named, { variants: [row('1.0.0'), row('1.1.0'), row('next')] })],
+    })}\n`
+    const r = await check({ ...files(), 'facts/a/index.ts': source }, ['--train', 'demo=1.0.0'])
+    // 1.1.0 is newer than 1.0.0 but there is no single describes, and --train has no component to read
+    expect(at(r)).toEqual(['/facts/0/variants/2/content/value'])
+  })
+})
+
 describe('the sample in test/fixtures/validated-by', () => {
   test('a consumer that depends on a shared schema package: the right value passes and the wrong one is reported', async () => {
     const dir = makeTmp('validated-by-sample')

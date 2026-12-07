@@ -168,6 +168,7 @@ describe('isPublishedRow', () => {
     expect(isPublishedRow({ since: ['1.0.0', 'next'] })).toBe(false)
     expect(isPublishedRow({ since: '1.0.0', pending: 'later' })).toBe(false)
     expect(isPublishedRow({ since: undefined })).toBe(false)
+    expect(isPublishedRow({ since: [] })).toBe(false)
     expect(isPublishedRow({ since: 'soon' })).toBe(false)
     expect(isPublishedRow({ since: ['1.0.0', 'soon'] })).toBe(false)
   })

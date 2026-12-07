@@ -6,6 +6,7 @@ import { isPublishedRow } from './published.ts'
 import { loadInstalledIndex } from './read.ts'
 import type { Fact, FactIndex, Problem } from './types.ts'
 import { validateAgainstSchema } from './validate.ts'
+import { parseVersion } from './version.ts'
 
 type SchemaFile = { file: string; schema: unknown }
 
@@ -94,9 +95,13 @@ export async function validatedByProblems(
     const head = input.index as Partial<FactIndex> | null
     const facts = Array.isArray(head?.facts) ? head.facts : []
     const described = Object.values(head?.describes ?? {})
-    const describes = described.length === 1 && typeof described[0] === 'string' ? described[0] : undefined
+    const describes =
+      described.length === 1 && typeof described[0] === 'string' && parseVersion(described[0])
+        ? described[0]
+        : undefined
     const component = componentOf(head)
-    const train = component !== undefined ? options.train?.[component] : undefined
+    const trainText = component !== undefined ? options.train?.[component] : undefined
+    const train = trainText !== undefined && parseVersion(trainText) ? trainText : undefined
     const bounds = {
       ...(describes !== undefined ? { describes } : {}),
       ...(train !== undefined ? { train } : {}),
