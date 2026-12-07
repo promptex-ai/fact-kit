@@ -1706,6 +1706,13 @@ const facts: FactDecl[] = [
           },
         },
       },
+      {
+        since: 'next',
+        set: {
+          '/properties/validatedBy/description':
+            'Optional. The location of a schema fact (`<id>` in the same entry, `<spec>:<id>` in another entry or package) that every value of the unpublished rows of this fact must fit. A published row is not checked, see `fact-kit.validated-by`. Only `check` runs it.',
+        },
+      },
     ),
   }),
   fact({
@@ -1835,6 +1842,19 @@ const facts: FactDecl[] = [
             {
               code: 'validated-by',
               rule: 'A fact with `validatedBy` fails one of four ways, all reported with this one code: the package named by `validatedBy` is not installed, the named fact does not exist there, the named fact is not a schema fact, or a value of this fact does not fit the schema. Only `check` runs it, `build` does not.',
+              reads:
+                'sources, and the installed package that `validatedBy` names (or the `--index` that holds the same spec)',
+            },
+          ],
+        },
+      },
+      {
+        since: 'next',
+        replace: {
+          '': [
+            {
+              code: 'validated-by',
+              rule: 'A fact with `validatedBy` fails one of four ways, all reported with this one code: the package named by `validatedBy` is not installed, the named fact does not exist there, the named fact is not a schema fact, or a value of an unpublished row of this fact does not fit the schema. A published row is not checked, see `fact-kit.validated-by`. Only `check` runs it, `build` does not.',
               reads:
                 'sources, and the installed package that `validatedBy` names (or the `--index` that holds the same spec)',
             },

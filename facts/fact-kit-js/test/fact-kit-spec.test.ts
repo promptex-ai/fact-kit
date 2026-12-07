@@ -579,7 +579,7 @@ describe('fact-kit.module-api', () => {
       )
       // The next row: `validated-by` checks unpublished rows only, and `diff --published` skips rows without `since`.
       expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBe(
-        ['fact-kit.cli', 'fact-kit.validated-by'].includes(fact.id) ? 1 : 0,
+        ['fact-kit.cli', 'fact-kit.validated-by', 'fact-kit.fact', 'fact-kit.check-rules'].includes(fact.id) ? 1 : 0,
       )
       expect(fact.when?.since, fact.id).not.toBe('next')
     }
