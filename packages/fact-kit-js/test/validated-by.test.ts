@@ -57,6 +57,9 @@ const valueFact = (name: string, validatedBy: string | undefined, rest: Record<s
 })
 
 const entry = (facts: unknown[]) => `export default ${JSON.stringify({ describes: {}, facts })}\n`
+/** An entry that describes the component `demo` at the given version. */
+const entryAt = (describes: string, facts: unknown[]) =>
+  `export default ${JSON.stringify({ describes: { demo: describes }, facts })}\n`
 
 interface Run {
   code: number
@@ -194,13 +197,14 @@ describe('validated-by: check reads the installed package that validatedBy names
     expect(validatedBy(r)[0]?.message).toContain('can not be compiled')
   })
 
-  test('with variants, the value of every row is checked', async () => {
+  test('with variants, only rows without a version since are checked, and a row without since is checked', async () => {
     const r = await check({
       ...installed(),
       'facts/a/index.ts': entry([
         valueFact('rows', named, {
           variants: [
             { since: '1.0.0', content: { value: { name: 'old', gone: 1 } } },
+            { content: { value: { name: 'nosince', gone: 1 } } },
             { since: '1.1.0', content: { value: { name: 'mid' } } },
             { since: 'next', content: { value: { age: 1 } } },
           ],
@@ -209,8 +213,8 @@ describe('validated-by: check reads the installed package that validatedBy names
     })
     expect(r.code).toBe(1)
     expect(validatedBy(r).map((p) => p.location)).toEqual([
-      'facts/a/index.ts#/facts/0/variants/0/content/value',
-      'facts/a/index.ts#/facts/0/variants/2/content/value',
+      'facts/a/index.ts#/facts/0/variants/1/content/value',
+      'facts/a/index.ts#/facts/0/variants/3/content/value',
     ])
   })
 
@@ -265,6 +269,106 @@ describe('validated-by: check reads the installed package that validatedBy names
       ['--write-exports'],
     )
     expect([r.code, r.stderr]).toEqual([0, ''])
+  })
+})
+
+describe('validated-by: only unpublished rows are checked', () => {
+  const files = () => shapesPackage([schemaFact('shapes.person', { schema: person })])
+  const bad = { name: 1 }
+  const rowAt = (since: unknown, extra: Record<string, unknown> = {}) => ({
+    since,
+    ...extra,
+    content: { value: bad },
+  })
+  const locations = (r: Run) =>
+    validatedBy(r).map((p) => p.location?.split('#')[1]?.replace(/\/value\/name$/, '/value'))
+
+  test('scenario 3: a published old row that does not fit is let through, with exit 0', async () => {
+    const r = await check({
+      ...files(),
+      'facts/a/index.ts': entryAt('1.2.0', [valueFact('old', named, { variants: [rowAt('1.0.0'), rowAt('1.1.0')] })]),
+    })
+    expect([r.code, r.problems, r.stderr]).toEqual([0, [], ''])
+  })
+
+  test('scenario 4: next, an array with next, a pending row, a row at the --train version and a row newer than describes are reported by row', async () => {
+    const variants = [
+      rowAt('1.0.0'),
+      rowAt('next'),
+      rowAt(['1.0.0', 'next']),
+      rowAt('1.1.0', { pending: 'later' }),
+      rowAt('1.3.0'),
+      rowAt('1.1.0'),
+    ]
+    const r = await check(
+      { ...files(), 'facts/a/index.ts': entryAt('1.2.0', [valueFact('rows', named, { variants })]) },
+      ['--train', 'demo=1.1.0'],
+    )
+    expect(r.code).toBe(1)
+    expect(locations(r)).toEqual([1, 2, 3, 4, 5].map((k) => `/facts/0/variants/${k}/content/value`))
+  })
+
+  test('the train and describes limits are judged apart: 1.1.0 is older than describes 1.2.0 but not older than train 1.1.0', async () => {
+    const entryFiles = {
+      ...files(),
+      'facts/a/index.ts': entryAt('1.2.0', [valueFact('rows', named, { variants: [rowAt('1.1.0')] })]),
+    }
+    expect(validatedBy(await check(entryFiles))).toEqual([])
+    expect(validatedBy(await check(entryFiles, ['--train', 'demo=1.1.0']))).toHaveLength(1)
+    // the train of another component does not matter
+    expect(validatedBy(await check(entryFiles, ['--train', 'other=1.1.0']))).toEqual([])
+  })
+
+  test('scenario 5: without variants, when.since decides: a version passes, next and no since are checked', async () => {
+    const run1 = (when: unknown) =>
+      check({
+        ...files(),
+        'facts/a/index.ts': entry([valueFact('plain', named, { content: { value: bad }, ...(when ? { when } : {}) })]),
+      })
+    expect(validatedBy(await run1({ since: '1.0.0' }))).toEqual([])
+    expect(locations(await run1({ since: 'next' }))).toEqual(['/facts/0/content/value'])
+    expect(locations(await run1(undefined))).toEqual(['/facts/0/content/value'])
+  })
+
+  test('a mixed fact reports only the unpublished rows, and a row that is not an object does not move the pointer', async () => {
+    const r = await check({
+      ...files(),
+      'facts/a/index.ts': entryAt('1.2.0', [
+        valueFact('mixed', named, { variants: [rowAt('1.0.0'), null, rowAt('next'), 'text', rowAt('1.1.0')] }),
+      ]),
+    })
+    expect(locations(r)).toEqual(['/facts/0/variants/2/content/value'])
+  })
+})
+
+describe('validated-by: bounds that are missing or not usable', () => {
+  const files = () => shapesPackage([schemaFact('shapes.person', { schema: person })])
+  const row = (since: unknown) => ({ since, content: { value: { name: 1 } } })
+  const variants = [row('1.0.0'), row('next')]
+  const at = (r: Run) => validatedBy(r).map((p) => p.location?.split('#')[1]?.replace(/\/value\/name$/, '/value'))
+
+  test('a describes that is not a version does not throw, and the unpublished row is still reported', async () => {
+    const r = await check({
+      ...files(),
+      'facts/a/index.ts': entryAt('latest', [valueFact('rows', named, { variants })]),
+    })
+    expect(r.stderr).toBe('')
+    expect(at(r)).toEqual(['/facts/0/variants/1/content/value'])
+    const train = await check(
+      { ...files(), 'facts/a/index.ts': entryAt('1.2.0', [valueFact('rows', named, { variants })]) },
+      ['--train', 'demo=1.1.0'],
+    )
+    expect(at(train)).toEqual(['/facts/0/variants/1/content/value'])
+  })
+
+  test('with two entries in describes the describes limit is not applied, and --train finds no component', async () => {
+    const source = `export default ${JSON.stringify({
+      describes: { demo: '1.0.0', other: '1.0.0' },
+      facts: [valueFact('rows', named, { variants: [row('1.0.0'), row('1.1.0'), row('next')] })],
+    })}\n`
+    const r = await check({ ...files(), 'facts/a/index.ts': source }, ['--train', 'demo=1.0.0'])
+    // 1.1.0 is newer than 1.0.0 but there is no single describes, and --train has no component to read
+    expect(at(r)).toEqual(['/facts/0/variants/2/content/value'])
   })
 })
 

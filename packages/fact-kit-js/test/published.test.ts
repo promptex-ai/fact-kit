@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { checkPublished, checkPublishedFiles, InputError } from '../src/index.ts'
+import { checkPublished, checkPublishedFiles, InputError, isPublishedRow } from '../src/index.ts'
 import type { Fact, FactVariant } from '../src/index.ts'
 import { cleanTmp, cli, makeTmp, writeTree } from './helpers.ts'
 
@@ -105,11 +105,12 @@ describe('diff --published', () => {
     ).toBe('fact-removed')
   })
 
-  test('a fact without variants is one row at when.since; with no when.since it counts as published', () => {
+  test('a fact without variants is one row at when.since; with no when.since it is not published', () => {
     expect(
       checkPublished([plain('d.a', 1, { since: '1.0.0' })], [plain('d.a', 2, { since: '1.0.0' })]).violations,
     ).toHaveLength(1)
-    expect(checkPublished([plain('d.a', 1)], [plain('d.a', 2)]).violations[0]).toMatchObject({ since: null })
+    expect(checkPublished([plain('d.a', 1)], [plain('d.a', 2)])).toEqual({ compared: 0, violations: [] })
+    expect(checkPublished([plain('d.a', 1)], []).violations).toEqual([])
     expect(
       checkPublished([plain('d.a', 1, { since: 'next' })], [plain('d.a', 2, { since: 'next' })]).violations,
     ).toEqual([])
@@ -156,5 +157,30 @@ describe('diff --published', () => {
     expect((await cli(['diff', '--published', '--impact', 'demo.a'])).code).toBe(2)
     expect((await cli(['diff', '--published', a, `${dir}/none.json`])).code).toBe(2)
     await expect(checkPublishedFiles(a, `${dir}/none.json`)).rejects.toBeInstanceOf(InputError)
+  })
+})
+
+describe('isPublishedRow', () => {
+  test('without bounds: a version since counts, next, pending, no since and a non-version do not', () => {
+    expect(isPublishedRow({ since: '1.0.0' })).toBe(true)
+    expect(isPublishedRow({ since: ['1.0.0', '1.2.0'] })).toBe(true)
+    expect(isPublishedRow({ since: 'next' })).toBe(false)
+    expect(isPublishedRow({ since: ['1.0.0', 'next'] })).toBe(false)
+    expect(isPublishedRow({ since: '1.0.0', pending: 'later' })).toBe(false)
+    expect(isPublishedRow({ since: undefined })).toBe(false)
+    expect(isPublishedRow({ since: [] })).toBe(false)
+    expect(isPublishedRow({ since: 'soon' })).toBe(false)
+    expect(isPublishedRow({ since: ['1.0.0', 'soon'] })).toBe(false)
+  })
+
+  test('describes: every version must not be newer; train: every version must be older; each on its own', () => {
+    expect(isPublishedRow({ since: '1.0.0' }, { describes: '1.0.0' })).toBe(true)
+    expect(isPublishedRow({ since: '1.1.0' }, { describes: '1.0.0' })).toBe(false)
+    expect(isPublishedRow({ since: ['1.0.0', '1.1.0'] }, { describes: '1.0.0' })).toBe(false)
+    expect(isPublishedRow({ since: '1.0.0' }, { train: '1.1.0' })).toBe(true)
+    expect(isPublishedRow({ since: '1.1.0' }, { train: '1.1.0' })).toBe(false)
+    expect(isPublishedRow({ since: '1.0.0' }, { describes: '2.0.0', train: '1.0.0' })).toBe(false)
+    expect(isPublishedRow({ since: '1.5.0' }, { describes: '1.0.0', train: '2.0.0' })).toBe(false)
+    expect(isPublishedRow({ since: '1.0.0' }, { describes: '2.0.0', train: '3.0.0' })).toBe(true)
   })
 })

@@ -1706,6 +1706,13 @@ const facts: FactDecl[] = [
           },
         },
       },
+      {
+        since: 'next',
+        set: {
+          '/properties/validatedBy/description':
+            'Optional. The location of a schema fact (`<id>` in the same entry, `<spec>:<id>` in another entry or package) that every value of the unpublished rows of this fact must fit. A published row is not checked, see `fact-kit.validated-by`. Only `check` runs it.',
+        },
+      },
     ),
   }),
   fact({
@@ -1835,6 +1842,19 @@ const facts: FactDecl[] = [
             {
               code: 'validated-by',
               rule: 'A fact with `validatedBy` fails one of four ways, all reported with this one code: the package named by `validatedBy` is not installed, the named fact does not exist there, the named fact is not a schema fact, or a value of this fact does not fit the schema. Only `check` runs it, `build` does not.',
+              reads:
+                'sources, and the installed package that `validatedBy` names (or the `--index` that holds the same spec)',
+            },
+          ],
+        },
+      },
+      {
+        since: 'next',
+        replace: {
+          '': [
+            {
+              code: 'validated-by',
+              rule: 'A fact with `validatedBy` fails one of four ways, all reported with this one code: the package named by `validatedBy` is not installed, the named fact does not exist there, the named fact is not a schema fact, or a value of an unpublished row of this fact does not fit the schema. A published row is not checked, see `fact-kit.validated-by`. Only `check` runs it, `build` does not.',
               reads:
                 'sources, and the installed package that `validatedBy` names (or the `--index` that holds the same spec)',
             },
@@ -2078,6 +2098,13 @@ const facts: FactDecl[] = [
                 'Take `<old> <new>`, and report a published row of `<old>` that `<new>` rewrites or drops. Exit code 0 when none, 1 when there is one, 2 when it is used with `--impact` or `--cwd`, or without exactly two paths.',
             },
           ],
+        },
+      },
+      {
+        since: 'next',
+        set: {
+          '/diff/published':
+            'Takes `<old> <new>`, and not `--impact` or `--cwd`. Compares only the rows of the old index whose `since` is a version (a string, or an array without `next`) and that have no `pending`. A fact without `variants` is one row, with `when.since`, `when.platforms` and `when.os`. A row without `since` is not published, so it is not compared and rewriting it is not reported. Every item of `since` must be a version that parses. `validated-by` of `check` shares this judgement. A row is found in the new index by fact id, `since` as written, `platforms` and `os`, and its `content` and `stability` must be equal (key order does not count). Rows that only the new index has are not checked. A published row, or its whole fact, that the new index lacks is reported apart from one that was rewritten, as `row-removed`, `fact-removed` and `row-changed`. A renamed or moved fact counts as removed. Other fields of the fact, `when.deprecatedIn`, `when.removeIn`, `when.replacement` and `when.movedTo` are not compared. Each problem is printed on stderr with the fact id and its `since`, and the command exits with 1. When all published rows are as before it prints one `ok` line on stdout and exits with 0. With `--json` it prints `{ ok, compared, violations: [{ code, id, since, platforms?, os?, message }] }` on stdout instead.',
         },
       },
     ),
@@ -2326,7 +2353,16 @@ const facts: FactDecl[] = [
     description: {
       en: 'The `validatedBy` field of a fact, which schema it names, how `check` finds it, and what it reports.',
     },
-    variants: history({ since: '0.14.0-alpha.1', value: validatedBy }),
+    variants: history(
+      { since: '0.14.0-alpha.1', value: validatedBy },
+      {
+        since: 'next',
+        set: {
+          '/variants':
+            'Only unpublished rows are checked. A row is published when all four hold: its `since` is there and every item is a version (no `next`); it has no `pending`; when the index has exactly one `describes` entry, no version is newer than it; and when `--train` gives a version for the component of the index, every version is older than it. The `describes` and `--train` limits are judged apart. A row without `since` is not published, so it is checked, as is a row with a `next`, a `pending` row, a row newer than `describes` and a row whose `since` equals the `--train` version. A fact without `variants` is one row judged by `when.since`. `diff --published` shares this judgement. A row that is skipped is not reported even when its `value` does not fit. A row with no `value` is skipped too. The location of a problem points at the row.',
+        },
+      },
+    ),
   }),
   fact({
     id: 'fact-kit.check-id-table',
