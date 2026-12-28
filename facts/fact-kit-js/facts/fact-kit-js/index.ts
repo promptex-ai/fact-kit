@@ -1213,6 +1213,29 @@ const factsPackageNaming = {
   },
 }
 
+/** The names from the next release, for an aggregate unit that writes `hosts` in the release policy. */
+const factsPackageNamingHosts = {
+  appliesWhen:
+    'The unit of the aggregate package (see `aggregateUnit`) writes `hosts` in `release-policy.json`. The rules here then replace `prefix` and add to `base`. Without it the names and the messages are the ones of the other keys, and `hosts` in another unit changes no name rule.',
+  unitFields:
+    'Optional fields of `units.<unit>`: `hosts` (an object, host id -> `public` or `restricted`), `publishName` (a string) and `naming` (`product` or `own`).',
+  aggregate:
+    'The `publishName` of the unit when it is written, else `@<scope>/<name without @<scope>/>`, for a public unit and a restricted one alike. The name without `@<scope>/` ends in `-facts` in both cases, so a `publishName` ends in it too, because other checks recognize a facts package by that suffix. The message names the expected name.',
+  component:
+    'Every component name starts with `@<scope>/`, also when the `publishName` of the aggregate has no scope. The publish target suffix is the one of `suffix`.',
+  describedUnit:
+    'The unit of a component is the first key of its `describes`, in the order they are written, that the policy `units` has. With no such key the base is the one of `base.component`.',
+  restorePrefix: {
+    when: 'All of: the unit of the component writes `hosts`, `publish.name` is `@<scope>/<part>`, the scope without `@` equals `product.name`, the `naming` of that unit is not `own`, and `<part>` is neither `product.name` nor starts with `<product.name>-`.',
+    base: '`<product.name>-<part>-facts`, with no second `-facts` when `<part>` already ends in it.',
+    otherwise: 'The base of `base.component`.',
+    example: '`@intenfuse/core` of the product `intenfuse` gives `@intenfuse/intenfuse-core-facts`.',
+  },
+  missingScope:
+    'With no top-level `scope`, `check` reports `policy-scope` when any unit writes `hosts`. When the unit of the aggregate writes it, `policy-scope` is the only report and no name is checked.',
+  examples: ['@intenfuse/intenfuse-facts', '@intenfuse/intenfuse-core-facts', '@intenfuse/os-facts.npm'],
+}
+
 /** How `pin` and `merge-since` choose their files today. Both commands read these files since 0.7.0. */
 const inputFiles = {
   pin: {
@@ -1861,6 +1884,24 @@ const facts: FactDecl[] = [
           ],
         },
       },
+      {
+        since: 'next',
+        replace: {
+          '': [
+            {
+              code: 'policy-scope',
+              rule: 'The `release-policy.json` at `repoRoot` has `access: "restricted"` at the top or in a unit, or a unit that writes `hosts`, and no top-level `scope`. A unit with `hosts` needs it because its npm names carry `@<scope>/`, public ones included. `check` reports it itself and does not leave it to the schema of the policy. A repository with no `release-policy.json` is not checked. See `fact-kit.facts-package-naming`.',
+              reads: '`release-policy.json`',
+            },
+            {
+              code: 'facts-name',
+              rule: 'In an aggregate package (the config has `aggregate`), the name of the aggregate or of a component package is not the one `fact-kit.facts-package-naming` works out from `release-policy.json`: a missing or extra `@<scope>/` prefix, a missing or extra publish target suffix, or a shared base name with no publish target to tell the packages apart. When the unit of the aggregate writes `hosts`, also a name other than its `publishName`, a `publishName` that does not end in `-facts`, or a component base that lacks the product prefix. The message names the expected name. When the unit of the aggregate writes `hosts` and the policy has no `scope`, no name is checked. A repository with no `release-policy.json` is not checked. A component that is not found in node_modules or in the workspace, or whose facts cannot be loaded, gets a warning with code `facts-name` and is not checked.',
+              reads:
+                '`release-policy.json`, `release-please-config.json`, the component packages and their facts sources',
+            },
+          ],
+        },
+      },
     ),
   }),
   fact({
@@ -2172,6 +2213,13 @@ const facts: FactDecl[] = [
             '<publish name without @<org>/>-facts, e.g. `promptex-macos-facts`, but a publish name that already ends in `-facts` is used as it is, e.g. `blueprint-facts`. When that is also the base of another component package or of the aggregate in the repository, every one of them adds `.<publish target>`, e.g. `fact-kit-facts.npm` and `fact-kit-facts.go`. `@<scope>/` is added to every one of these names when the access of the unit that publishes the aggregate package is restricted, whatever the access of the unit a component describes',
         },
       },
+      {
+        since: 'next',
+        set: {
+          '/componentPackage/name':
+            '<publish name without @<org>/>-facts, e.g. `promptex-macos-facts`, but a publish name that already ends in `-facts` is used as it is, e.g. `blueprint-facts`. When that is also the base of another component package or of the aggregate in the repository, every one of them adds `.<publish target>`, e.g. `fact-kit-facts.npm` and `fact-kit-facts.go`. `@<scope>/` is added to every one of these names when the access of the unit that publishes the aggregate package is restricted, whatever the access of the unit a component describes. When that unit writes `hosts` in `release-policy.json`, `@<scope>/` is on every component name whatever the access, the aggregate is named by its `publishName` or with `@<scope>/`, and a component whose own unit writes `hosts` may get the product name back in front of its base, see `fact-kit.facts-package-naming`',
+        },
+      },
     ),
   }),
   fact({
@@ -2179,7 +2227,7 @@ const facts: FactDecl[] = [
     topics: ['check', 'build', 'config'],
     title: { en: 'Names of the facts packages of an aggregate, checked against release-policy.json' },
     description: {
-      en: 'What `check` expects the package names of an aggregate and its component packages to be, and the two problem codes it reports. The names are `<base>`, with a publish target suffix when the base is shared and `@<scope>/` in front when the aggregate unit is restricted.',
+      en: 'What `check` expects the package names of an aggregate and its component packages to be, and the two problem codes it reports. The names are `<base>`, with a publish target suffix when the base is shared and `@<scope>/` in front when the aggregate unit is restricted or writes `hosts`.',
     },
     variants: history(
       { since: '0.11.0', value: factsPackageNaming },
@@ -2199,6 +2247,18 @@ const facts: FactDecl[] = [
             'blueprint-facts.go',
           ],
         },
+      },
+      {
+        since: 'next',
+        set: {
+          '/policy/scope':
+            'Top-level, such as `@carlos-space`. Required when the top or any unit is `restricted`, or a unit writes `hosts`, and `check` reports `policy-scope` when it is missing.',
+          '/prefix':
+            '`@<scope>/` on the aggregate and on every component when the access of the aggregate unit is `restricted`, and none when it is `public`. The access of the unit a component describes is not read, whether or not the policy lists that unit. An aggregate unit that writes `hosts` follows `hosts` instead.',
+          '/aggregateUnit':
+            'The `component` that `release-please-config.json` gives to the directory of the aggregate package, else the unit named like the aggregate package without its scope, else the unit that writes `hosts` and has the name of the aggregate package as its `publishName`. When the policy `units` has none of them, the access of the repository applies.',
+        },
+        add: { '': { hosts: factsPackageNamingHosts } },
       },
     ),
   }),

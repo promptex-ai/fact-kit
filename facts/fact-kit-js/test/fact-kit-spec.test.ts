@@ -487,7 +487,7 @@ describe('fact-kit.module-api', () => {
     expect(api.exports.find((e: { name: string }) => e.name === 'history').signature).toContain('HistoryVariants')
   })
 
-  it('keeps one 0.8.0 row for each fact that changed, one row each for the 0.9, 0.10, 0.11, 0.11.1 and 0.12 changes, one 0.12.1 row for pin and train-next, one 0.13.0 row for the entry layer, one 0.14.0 row for validatedBy, and one 0.14.1-alpha.1 row for the facts-name base, one 0.15.0-alpha.1 row for pin --release-pending, one 0.16.0-alpha.1 row for diff --published, and no next row', () => {
+  it('keeps one 0.8.0 row for each fact that changed, one row each for the 0.9, 0.10, 0.11, 0.11.1 and 0.12 changes, one 0.12.1 row for pin and train-next, one 0.13.0 row for the entry layer, one 0.14.0 row for validatedBy, and one 0.14.1-alpha.1 row for the facts-name base, one 0.15.0-alpha.1 row for pin --release-pending, one 0.16.0-alpha.1 row for diff --published, and next rows only for the hosts names', () => {
     // Released in 0.9.0-alpha.1: the `publish` field (index 1.2) and the component package names of the aggregate layout.
     const in09 = ['fact-kit.index', 'fact-kit.entry-module', 'fact-kit.read-facts', 'fact-kit.aggregate-layout']
     // Released in 0.10.0-alpha.1: the converter helpers with the `prettier` peer dependency.
@@ -581,7 +581,12 @@ describe('fact-kit.module-api', () => {
       expect((fact.variants ?? []).filter((v) => v.since === '0.16.1-alpha.1').length, fact.id).toBe(
         ['fact-kit.cli', 'fact-kit.validated-by', 'fact-kit.fact', 'fact-kit.check-rules'].includes(fact.id) ? 1 : 0,
       )
-      expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBe(0)
+      // The names for a unit that writes `hosts`. `pin` turns the `next` of these rows into a version.
+      expect((fact.variants ?? []).filter((v) => v.since === 'next').length, fact.id).toBeLessThanOrEqual(
+        ['fact-kit.facts-package-naming', 'fact-kit.check-rules', 'fact-kit.aggregate-layout'].includes(fact.id)
+          ? 1
+          : 0,
+      )
       expect(fact.when?.since, fact.id).not.toBe('next')
     }
     const changed = specIndex.facts.filter((f) => f.variants?.some((v) => v.since === '0.8.0')).map((f) => f.id)
@@ -768,7 +773,9 @@ describe('fact-kit.facts-package-naming', () => {
 
   it('is read from 0.11.0 on, and the codes it names have a rule that points back at it', () => {
     const fact = specIndex.facts.find((f) => f.id === 'fact-kit.facts-package-naming')
-    expect(fact?.variants?.map((v) => v.since)).toEqual(['0.11.0', '0.14.1-alpha.1'])
+    // The third row is the names for a unit that writes `hosts`.
+    expect(fact?.variants?.slice(0, 2).map((v) => v.since)).toEqual(['0.11.0', '0.14.1-alpha.1'])
+    expect(fact?.variants).toHaveLength(3)
     expect(fact?.when?.since).toBeUndefined()
     expect(selectFacts(specIndex, { version: '0.10.0' }).map((f) => f.id)).not.toContain(
       'fact-kit.facts-package-naming',
@@ -779,7 +786,7 @@ describe('fact-kit.facts-package-naming', () => {
       expect(rules.find((r) => r.code === code)?.rule, code).toContain('fact-kit.facts-package-naming')
     }
     expect(Object.keys(naming).sort()).toEqual(
-      ['aggregateUnit', 'base', 'checkedIn', 'examples', 'policy', 'prefix', 'suffix'].sort(),
+      ['aggregateUnit', 'base', 'checkedIn', 'examples', 'hosts', 'policy', 'prefix', 'suffix'].sort(),
     )
   })
 
@@ -801,6 +808,21 @@ describe('fact-kit.facts-package-naming', () => {
     expect(name).not.toContain('A unit with restricted access')
     const old = selectFacts(specIndex, { version: '0.10.0' }).find((f) => f.id === 'fact-kit.aggregate-layout')
     expect((old?.content as any).value.componentPackage.name).toContain('A unit with restricted access adds')
+  })
+
+  it('describes the names of a unit that writes hosts on head, and keeps the old content for 0.16.0', () => {
+    expect(naming.hosts.aggregate).toContain('publishName')
+    expect(naming.hosts.restorePrefix.base).toContain('<product.name>-<part>-facts')
+    expect(naming.policy.scope).toContain('writes `hosts`')
+    for (const code of ['policy-scope', 'facts-name']) {
+      expect(rules.find((r) => r.code === code)?.rule, code).toContain('`hosts`')
+    }
+    expect(content('fact-kit.aggregate-layout').componentPackage.name).toContain('writes `hosts`')
+    const old = new Map(selectFacts(specIndex, { version: '0.16.0' }).map((f) => [f.id, (f.content as any).value]))
+    expect(old.get('fact-kit.facts-package-naming').hosts).toBeUndefined()
+    for (const id of ['fact-kit.facts-package-naming', 'fact-kit.check-rules', 'fact-kit.aggregate-layout']) {
+      expect(JSON.stringify(old.get(id)), id).not.toContain('`hosts`')
+    }
   })
 
   it('reports policy-scope for a restricted policy with no scope, and nothing without the file', async () => {

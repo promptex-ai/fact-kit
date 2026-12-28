@@ -8,15 +8,28 @@ import type { Problem } from './types.ts'
 
 export const POLICY_FILE = 'release-policy.json'
 
+interface PolicyUnit {
+  access?: unknown
+  /** Host id -> `public` or `restricted`. A unit that writes it takes the host naming rules. */
+  hosts?: unknown
+  publishName?: unknown
+  /** `product` or `own`. */
+  naming?: unknown
+}
+
 interface Policy {
   access?: unknown
   scope?: unknown
-  units?: Record<string, { access?: unknown } | undefined>
+  product?: { name?: unknown }
+  units?: Record<string, PolicyUnit | undefined>
 }
 
 const posix = (path: string): string => path.split(sep).join('/')
 const withoutScope = (name: string): string => name.replace(/^@[^/]+\//, '')
 const isRestricted = (access: unknown): boolean => access === 'restricted'
+const writesHosts = (unit: PolicyUnit | undefined): boolean => unit?.hosts !== undefined
+/** A name that already ends in `-facts` gets no second suffix. */
+const factsBase = (name: string): string => (name.endsWith('-facts') ? name : `${name}-facts`)
 
 /** The policy at the root of the repository, or undefined when there is none. Throws {@link InputError} for a file that is not JSON. */
 async function readPolicy(root: string): Promise<Policy | undefined> {
@@ -54,10 +67,11 @@ async function releaseUnitOf(root: string, cwd: string): Promise<string | undefi
 
 /**
  * Rules that read `release-policy.json` at `root`. Nothing is checked in a repository without one.
- * `policy-scope`: the policy has a restricted `access`, at the top or in a unit, and no top-level `scope`.
- * `facts-name`: for an aggregate package, its own name and the names of its component packages. The prefix
- * `@<scope>/` follows the `access` of the aggregate's unit, whichever unit a component describes. The suffix
- * `.<publish target>` is on every package whose base name another package of the aggregate has too.
+ * `policy-scope`: the policy has a restricted `access`, at the top or in a unit, or a unit with `hosts`, and no
+ * top-level `scope`.
+ * `facts-name`: for an aggregate package, its own name and the names of its component packages. The prefix and the
+ * base names come from {@link namingRules}. The suffix `.<publish target>` is on every package whose base name
+ * another package of the aggregate has too.
  */
 export async function policyProblems(
   root: string,
@@ -71,10 +85,12 @@ export async function policyProblems(
   const scope = typeof policy.scope === 'string' && policy.scope !== '' ? policy.scope : undefined
   const anyRestricted =
     isRestricted(policy.access) || Object.values(policy.units ?? {}).some((u) => isRestricted(u?.access))
-  if (anyRestricted && scope === undefined) {
+  const anyHosts = Object.values(policy.units ?? {}).some(writesHosts)
+  if ((anyRestricted || anyHosts) && scope === undefined) {
+    const why = anyRestricted ? 'has a restricted access' : 'has a unit with "hosts", whose npm names carry the scope,'
     problems.push({
       code: 'policy-scope',
-      message: `${POLICY_FILE} has a restricted access but no top-level "scope", such as "@carlos-space"`,
+      message: `${POLICY_FILE} ${why} but no top-level "scope", such as "@carlos-space"`,
       location: POLICY_FILE,
     })
   }
@@ -162,16 +178,15 @@ async function factsDirOf(dir: string): Promise<string> {
 interface Part {
   name: string
   dir: string
-  /**
-   * `<unit name>-facts`, where the unit name is the publish name without `@<org>/`, else the one key of `describes`,
-   * else the sub-path. A unit name that already ends in `-facts` is the base as it is.
-   */
-  base: string
+  /** The publish name without `@<org>/`, else the one key of `describes`, else the sub-path. */
+  unitName: string
+  publishName: string | undefined
+  describes: string[]
   target: string | undefined
 }
 
 /**
- * Reads a component package: its name, and the base name and publish target its facts give it. The package is
+ * Reads a component package: its name, and what its facts say about its unit and publish target. The package is
  * found in node_modules under the aggregate, else in the workspace `pnpm-workspace.yaml` lists. Without a package
  * the result is a warning, and so it is for facts that can not be loaded or name no unit.
  */
@@ -215,7 +230,9 @@ async function readPart(
       part: {
         name,
         dir,
-        base: unitName.endsWith('-facts') ? unitName : `${unitName}-facts`,
+        unitName,
+        publishName: typeof publish?.name === 'string' ? publish.name : undefined,
+        describes: keys,
         target: typeof publish?.target === 'string' ? publish.target : undefined,
       },
     }
@@ -223,6 +240,74 @@ async function readPart(
     // Whatever is wrong with the sources, `check` of that package reports it.
     if (error instanceof LoadError) return warn(`its facts can not be loaded (${error.message})`)
     throw error
+  }
+}
+
+interface NamingRules {
+  /** `@<scope>/` or nothing, in front of every component name. */
+  prefix: string
+  /** Why the prefix is what it is, for messages. */
+  prefixWhy: string
+  /** The name of the aggregate package and why it is that one. */
+  aggregate: { name: string; why: string }
+  /** The base name of a component: its name without prefix and publish target suffix. */
+  componentBase: (part: Part) => string
+}
+
+/**
+ * Works out from the policy what the names of an aggregate and its components are. The `hosts` of the aggregate's
+ * unit `unit` chooses the rules. Without it the prefix follows the `access` of that unit, whichever unit a component
+ * describes. With it every name carries `@<scope>/`, the aggregate may be renamed by `publishName`, and a component
+ * whose own unit writes `hosts` gets back the product prefix it left out. Undefined when the unit writes `hosts`
+ * and there is no scope: `policy-scope` reports that, and there is no name to expect.
+ */
+function namingRules(
+  policy: Policy,
+  scope: string | undefined,
+  unit: string | undefined,
+  aggregateName: string,
+): NamingRules | undefined {
+  const own = unit !== undefined ? policy.units?.[unit] : undefined
+  const aggregateBase = withoutScope(aggregateName)
+  const unitText = unit !== undefined ? `the unit ${unit}` : 'the repository'
+  const plainBase = (part: Part): string => factsBase(part.unitName)
+
+  if (!writesHosts(own)) {
+    const access = own?.access ?? policy.access
+    const prefix = isRestricted(access) && scope !== undefined ? `${scope}/` : ''
+    const accessText = isRestricted(access) ? 'restricted' : 'public'
+    return {
+      prefix,
+      prefixWhy: `the access of ${unitText} of ${aggregateName} is ${accessText}, so it ${prefix ? `starts with ${prefix}` : 'has no @<scope>/ prefix'}`,
+      aggregate: { name: `${prefix}${aggregateBase}`, why: `the access of ${unitText} is ${accessText}` },
+      componentBase: plainBase,
+    }
+  }
+
+  if (scope === undefined) return undefined
+  const prefix = `${scope}/`
+  const publishName = typeof own?.publishName === 'string' ? own.publishName : undefined
+  const productName = policy.product?.name
+
+  const restoredBase = (part: Part): string | undefined => {
+    // The first key the policy has, in the order the entry writes them.
+    const described = part.describes.map((key) => policy.units?.[key]).find((u) => u !== undefined)
+    if (!writesHosts(described) || described?.naming === 'own') return undefined
+    if (typeof productName !== 'string' || scope !== `@${productName}`) return undefined
+    if (!part.publishName?.startsWith(prefix)) return undefined
+    const name = part.publishName.slice(prefix.length)
+    if (name === productName || name.startsWith(`${productName}-`)) return undefined
+    return factsBase(`${productName}-${name}`)
+  }
+
+  return {
+    prefix,
+    prefixWhy: `${unitText} of ${aggregateName} writes hosts, so it starts with ${prefix}`,
+    aggregate:
+      publishName !== undefined
+        ? { name: publishName, why: `${unitText} writes publishName ${publishName} in ${POLICY_FILE}` }
+        : { name: `${prefix}${aggregateBase}`, why: `${unitText} writes hosts` },
+    componentBase: (part) => restoredBase(part) ?? plainBase(part),
   }
 }
 
@@ -242,33 +327,43 @@ async function nameProblems(
     throw new InputError((error as Error).message)
   }
   const aggregateBase = withoutScope(aggregateName)
-  // The unit of the aggregate: its release-please component, else the unit named like the package.
-  const candidates = [await releaseUnitOf(root, cwd), aggregateBase]
+  // The unit of the aggregate: its release-please component, else the unit named like the package, else the unit
+  // whose `hosts` rules name the package with `publishName`.
+  const published = Object.entries(policy.units ?? {}).find(
+    ([, u]) => writesHosts(u) && u?.publishName === aggregateName,
+  )
+  const candidates = [await releaseUnitOf(root, cwd), aggregateBase, published?.[0]]
   const unit = candidates.find((c): c is string => c !== undefined && policy.units?.[c] !== undefined)
-  const access = (unit !== undefined ? policy.units?.[unit]?.access : undefined) ?? policy.access
-  const prefix = isRestricted(access) && scope !== undefined ? `${scope}/` : ''
-  const unitText = unit !== undefined ? `the unit ${unit}` : 'the repository'
-  const accessText = isRestricted(access) ? 'restricted' : 'public'
+  const rules = namingRules(policy, scope, unit, aggregateName)
+  if (!rules) return { problems, warnings }
   const where = (file: string) => posix(relative(root, file))
 
+  // A publishName is the name of the aggregate, so it needs the suffix too.
+  const wanted = rules.aggregate.name
   if (!aggregateBase.endsWith('-facts')) {
     problems.push({
       code: 'facts-name',
       message: `the aggregate package ${aggregateName} must be named <name>-facts`,
       location: where(join(cwd, 'package.json')),
     })
-  } else if (aggregateName !== `${prefix}${aggregateBase}`) {
+  } else if (!wanted.endsWith('-facts')) {
     problems.push({
       code: 'facts-name',
-      message: `the aggregate package is named ${aggregateName}, but the access of ${unitText} is ${accessText}, so the name is ${prefix}${aggregateBase}`,
+      message: `the publishName ${wanted} of the unit ${unit} must end in -facts, because it names the facts package ${aggregateName}`,
+      location: POLICY_FILE,
+    })
+  } else if (aggregateName !== wanted) {
+    problems.push({
+      code: 'facts-name',
+      message: `the aggregate package is named ${aggregateName}, but ${rules.aggregate.why}, so the name is ${wanted}`,
       location: where(join(cwd, 'package.json')),
     })
   }
 
-  const parts: Part[] = []
+  const parts: (Part & { base: string })[] = []
   for (const [subpath, component] of Object.entries(aggregate)) {
     const read = await readPart(root, cwd, subpath, component)
-    if (read.part) parts.push(read.part)
+    if (read.part) parts.push({ ...read.part, base: rules.componentBase(read.part) })
     if (read.warning) warnings.push(read.warning)
   }
   for (const part of parts) {
@@ -282,15 +377,14 @@ async function nameProblems(
       })
       continue
     }
-    const expected = `${prefix}${part.base}${shared ? `.${part.target}` : ''}`
+    const expected = `${rules.prefix}${part.base}${shared ? `.${part.target}` : ''}`
     if (part.name === expected) continue
     const suffixWhy = shared
       ? `its base name ${part.base} is shared, so it ends in .${part.target}`
       : `its base name ${part.base} is not shared, so it has no suffix`
-    const prefixWhy = `the access of ${unitText} of ${aggregateName} is ${accessText}, so it ${prefix ? `starts with ${prefix}` : 'has no @<scope>/ prefix'}`
     problems.push({
       code: 'facts-name',
-      message: `${part.name} must be named ${expected}: ${suffixWhy}, and ${prefixWhy}`,
+      message: `${part.name} must be named ${expected}: ${suffixWhy}, and ${rules.prefixWhy}`,
       location,
     })
   }
