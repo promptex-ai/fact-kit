@@ -1224,7 +1224,7 @@ const factsPackageNamingHosts = {
   component:
     'Every component name starts with `@<scope>/`, also when the `publishName` of the aggregate has no scope. The publish target suffix is the one of `suffix`.',
   describedUnit:
-    'The unit of a component is the key of its `describes` that the policy `units` has. With no such key the base is the one of `base.component`.',
+    'The unit of a component is the first key of its `describes`, in the order they are written, that the policy `units` has. With no such key the base is the one of `base.component`.',
   restorePrefix: {
     when: 'All of: the unit of the component writes `hosts`, `publish.name` is `@<scope>/<part>`, the scope without `@` equals `product.name`, the `naming` of that unit is not `own`, and `<part>` is neither `product.name` nor starts with `<product.name>-`.',
     base: '`<product.name>-<part>-facts`, with no second `-facts` when `<part>` already ends in it.',
@@ -2255,6 +2255,8 @@ const facts: FactDecl[] = [
             'Top-level, such as `@carlos-space`. Required when the top or any unit is `restricted`, or a unit writes `hosts`, and `check` reports `policy-scope` when it is missing.',
           '/prefix':
             '`@<scope>/` on the aggregate and on every component when the access of the aggregate unit is `restricted`, and none when it is `public`. The access of the unit a component describes is not read, whether or not the policy lists that unit. An aggregate unit that writes `hosts` follows `hosts` instead.',
+          '/aggregateUnit':
+            'The `component` that `release-please-config.json` gives to the directory of the aggregate package, else the unit named like the aggregate package without its scope, else the unit that writes `hosts` and has the name of the aggregate package as its `publishName`. When the policy `units` has none of them, the access of the repository applies.',
         },
         add: { '': { hosts: factsPackageNamingHosts } },
       },

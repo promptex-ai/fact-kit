@@ -290,6 +290,7 @@ function namingRules(
   const productName = policy.product?.name
 
   const restoredBase = (part: Part): string | undefined => {
+    // The first key the policy has, in the order the entry writes them.
     const described = part.describes.map((key) => policy.units?.[key]).find((u) => u !== undefined)
     if (!writesHosts(described) || described?.naming === 'own') return undefined
     if (typeof productName !== 'string' || scope !== `@${productName}`) return undefined
@@ -326,8 +327,12 @@ async function nameProblems(
     throw new InputError((error as Error).message)
   }
   const aggregateBase = withoutScope(aggregateName)
-  // The unit of the aggregate: its release-please component, else the unit named like the package.
-  const candidates = [await releaseUnitOf(root, cwd), aggregateBase]
+  // The unit of the aggregate: its release-please component, else the unit named like the package, else the unit
+  // whose `hosts` rules name the package with `publishName`.
+  const published = Object.entries(policy.units ?? {}).find(
+    ([, u]) => writesHosts(u) && u?.publishName === aggregateName,
+  )
+  const candidates = [await releaseUnitOf(root, cwd), aggregateBase, published?.[0]]
   const unit = candidates.find((c): c is string => c !== undefined && policy.units?.[c] !== undefined)
   const rules = namingRules(policy, scope, unit, aggregateName)
   if (!rules) return { problems, warnings }

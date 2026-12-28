@@ -583,6 +583,41 @@ describe('facts-name: the unit of the aggregate writes hosts', () => {
     expect(bare.problems[0]?.message).toContain('must be named @org/x-facts.npm')
   })
 
+  test('no prefix when the publish name carries another scope', async () => {
+    const r = await check(
+      repo('@org/x-facts', policy({ core: unit({ hosts }) }), [
+        { name: '@org/core-facts', describes: 'core', publish: { target: 'npm', name: '@else/core' } },
+      ]),
+    )
+    expect([r.code, r.problems]).toEqual([0, []])
+  })
+
+  test('a unit named unlike the package is found by its publishName when release-please does not list the package', async () => {
+    const units = { shared: unit({ hosts, publishName: 'x-shared-facts' }) }
+    const p = { product, access: 'public', scope: '@org', units }
+    const ok = await check({ ...repo('x-shared-facts', p), releasePlease: null })
+    expect([ok.code, ok.problems]).toEqual([0, []])
+    // Without hosts the unit is not found that way, as before.
+    const plain = { ...p, units: { shared: unit({ publishName: 'x-shared-facts' }) } }
+    const before = await check({ ...repo('x-shared-facts', plain), releasePlease: null })
+    expect(before.problems[0]?.message).toContain('the access of the repository of x-shared-facts is public')
+  })
+
+  test('a component that describes several units takes the first one the policy has', async () => {
+    const source = (keys: string[]) =>
+      `export default { describes: { ${keys.map((k) => `'${k}': '1.0.0'`).join(', ')} }, publish: { target: 'npm', name: '@org/core' }, facts: [] }\n`
+    const several = (name: string, keys: string[]) =>
+      check(
+        repo('@org/x-facts', policy({ core: unit({ hosts }), tool: unit({ hosts, naming: 'own' }) }), [
+          { name, describes: 'core', source: source(keys) },
+        ]),
+      )
+    const product = await several('@org/org-core-facts', ['unlisted', 'core', 'tool'])
+    expect([product.code, product.problems]).toEqual([0, []])
+    const own = await several('@org/core-facts', ['unlisted', 'tool', 'core'])
+    expect([own.code, own.problems]).toEqual([0, []])
+  })
+
   test('hosts without a top-level scope: policy-scope only, no name is checked', async () => {
     const { scope: _, ...noScope } = policy()
     const r = await check(repo('x-facts', noScope, [{ name: 'wrong', describes: 'git' }]))
