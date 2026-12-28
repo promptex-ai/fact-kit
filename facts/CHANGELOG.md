@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0-alpha.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.11.1...fact-kit-facts/v0.12.0-alpha.1) (2026-12-28)
+
+
+### Added
+
+* **kit:** facts-name 檢查讀政策檔的 hosts 與 publishName ([#151](https://github.com/promptex-ai/fact-kit/issues/151)) ([34cde77](https://github.com/promptex-ai/fact-kit/commit/34cde7707d44ca09ab032452ef59b665b7a77dbe))
+
+
+### Fixed
+
+* **kit:** validated-by 只驗未發布的 fact 列 ([#147](https://github.com/promptex-ai/fact-kit/issues/147)) ([fee5ea2](https://github.com/promptex-ai/fact-kit/commit/fee5ea2dd5c79fae1da543d18df3620b7541ed4b))
+
 ## [0.11.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.11.1-alpha.1...fact-kit-facts/v0.11.1) (2026-12-07)
 
 
