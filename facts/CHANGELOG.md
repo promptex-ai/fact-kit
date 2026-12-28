@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.12.0-alpha.1...fact-kit-facts/v0.12.0) (2026-12-28)
+
+
+### chore
+
+* **release/v0.12:** fact-kit-facts 0.12.0 ([cab94f3](https://github.com/promptex-ai/fact-kit/commit/cab94f30eade84052700d747840fdcb2ff3da5fe))
+
 ## [0.12.0-alpha.1](https://github.com/promptex-ai/fact-kit/compare/fact-kit-facts/v0.11.1...fact-kit-facts/v0.12.0-alpha.1) (2026-12-28)
 
 
