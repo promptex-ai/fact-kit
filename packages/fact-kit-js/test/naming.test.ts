@@ -462,3 +462,160 @@ describe('facts-name: a unit name that already ends in -facts gets no second suf
     expect(r.problems[0]?.message).toContain('Rename its unit')
   })
 })
+
+describe('facts-name: the unit of the aggregate writes hosts', () => {
+  const product = { name: 'org', members: [] }
+  const hosts = { github: 'public' }
+  const unit = (extra: Record<string, unknown> = {}) => ({ kind: 'package', stages: ['ga'], ...extra })
+  /** A public repository whose aggregate unit `x-facts` writes hosts. */
+  const policy = (units: Record<string, unknown> = {}, agg: Record<string, unknown> = {}) => ({
+    product,
+    access: 'public',
+    scope: '@org',
+    units: { 'x-facts': unit({ hosts, ...agg }), ...units },
+  })
+  const git: Part = { name: '@org/git-facts', describes: 'git' }
+  const repo = (aggregate: string, p: Record<string, unknown>, parts: Part[] = [git]): Repo => ({
+    aggregate,
+    unit: 'x-facts',
+    policy: p,
+    parts,
+  })
+
+  test('the aggregate carries @<scope>/, public or restricted hosts alike', async () => {
+    for (const host of ['public', 'restricted']) {
+      const r = await check(repo('@org/x-facts', policy({}, { hosts: { github: host } })))
+      expect([r.code, r.problems]).toEqual([0, []])
+    }
+  })
+
+  test('an aggregate without the scope and without publishName is reported with the expected name', async () => {
+    const r = await check(repo('x-facts', policy()))
+    expect([r.code, codes(r)]).toEqual([1, ['facts-name']])
+    expect(r.problems[0]?.message).toContain('so the name is @org/x-facts')
+  })
+
+  test('publishName is the name of the aggregate, and every component still carries @<scope>/', async () => {
+    const p = policy({}, { publishName: 'x-shared-facts' })
+    const ok = await check(repo('x-shared-facts', p))
+    expect([ok.code, ok.problems]).toEqual([0, []])
+    const other = await check(repo('@org/x-facts', p))
+    expect([other.code, codes(other)]).toEqual([1, ['facts-name']])
+    expect(other.problems[0]?.message).toContain('publishName x-shared-facts')
+    expect(other.problems[0]?.message).toContain('so the name is x-shared-facts')
+    const bare = await check(repo('x-shared-facts', p, [{ name: 'git-facts', describes: 'git' }]))
+    expect(codes(bare)).toEqual(['facts-name'])
+    expect(bare.problems[0]?.message).toContain('must be named @org/git-facts')
+  })
+
+  test('the aggregate name ends in -facts, with a publishName too', async () => {
+    const r = await check(repo('x-shared', policy({}, { publishName: 'x-shared' })))
+    expect([r.code, codes(r)]).toEqual([1, ['facts-name']])
+    expect(r.problems[0]?.message).toContain('must be named <name>-facts')
+    const named = await check(repo('x-shared-facts', policy({}, { publishName: 'x-shared' })))
+    expect(codes(named)).toEqual(['facts-name'])
+    expect(named.problems[0]?.message).toContain('publishName x-shared of the unit x-facts must end in -facts')
+  })
+
+  /** A component of the unit `core`, published as `@org/<part>`, checked under the name `name`. */
+  const core = (
+    name: string,
+    { part = 'core', coreUnit = { hosts } as Record<string, unknown>, scope = '@org' } = {},
+  ) =>
+    check(
+      repo(`${scope}/x-facts`, { ...policy({ core: unit(coreUnit) }), scope }, [
+        { name, describes: 'core', publish: { target: 'npm', name: `${scope}/${part}` } },
+      ]),
+    )
+
+  test('the product prefix left out because the scope equals the product name is put back', async () => {
+    const ok = await core('@org/org-core-facts')
+    expect([ok.code, ok.problems]).toEqual([0, []])
+    const short = await core('@org/core-facts')
+    expect([short.code, codes(short)]).toEqual([1, ['facts-name']])
+    expect(short.problems[0]?.message).toContain('must be named @org/org-core-facts')
+    // A publish name that already ends in -facts gets no second suffix.
+    const suffixed = await core('@org/org-core-facts', { part: 'core-facts' })
+    expect([suffixed.code, suffixed.problems]).toEqual([0, []])
+  })
+
+  test('no prefix when the scope is not the product name', async () => {
+    const r = await core('@else/core-facts', { scope: '@else' })
+    expect([r.code, r.problems]).toEqual([0, []])
+  })
+
+  test('no prefix for a unit with naming own', async () => {
+    const r = await core('@org/core-facts', { coreUnit: { hosts, naming: 'own' } })
+    expect([r.code, r.problems]).toEqual([0, []])
+  })
+
+  test('no prefix for the part that is the product name', async () => {
+    const r = await core('@org/org-facts', { part: 'org' })
+    expect([r.code, r.problems]).toEqual([0, []])
+  })
+
+  test('no prefix for a part that already has it', async () => {
+    const r = await core('@org/org-core-facts', { part: 'org-core' })
+    expect([r.code, r.problems]).toEqual([0, []])
+  })
+
+  test('no prefix for a component whose unit writes no hosts, or is not in the policy', async () => {
+    const without = await core('@org/core-facts', { coreUnit: {} })
+    expect([without.code, without.problems]).toEqual([0, []])
+    const unlisted = await check(
+      repo('@org/x-facts', policy(), [
+        { name: '@org/core-facts', describes: 'core', publish: { target: 'npm', name: '@org/core' } },
+      ]),
+    )
+    expect([unlisted.code, unlisted.problems]).toEqual([0, []])
+  })
+
+  test('a base that is shared with the aggregate is suffixed with the publish target', async () => {
+    const part = (name: string): Part => ({
+      name,
+      describes: 'x',
+      publish: { target: 'npm', name: '@org/x' },
+    })
+    const ok = await check(repo('@org/x-facts', policy(), [part('@org/x-facts.npm')]))
+    expect([ok.code, ok.problems]).toEqual([0, []])
+    const bare = await check(repo('@org/x-facts', policy(), [part('@org/x-facts')]))
+    expect(codes(bare)).toEqual(['facts-name'])
+    expect(bare.problems[0]?.message).toContain('must be named @org/x-facts.npm')
+  })
+
+  test('hosts without a top-level scope: policy-scope only, no name is checked', async () => {
+    const { scope: _, ...noScope } = policy()
+    const r = await check(repo('x-facts', noScope, [{ name: 'wrong', describes: 'git' }]))
+    expect([r.code, codes(r)]).toEqual([1, ['policy-scope']])
+    expect(r.problems[0]?.message).toContain('hosts')
+  })
+
+  test('hosts on another unit only: the names are the ones without hosts', async () => {
+    const p = {
+      product,
+      access: 'public',
+      scope: '@org',
+      units: { core: unit({ hosts, publishName: 'ignored' }) },
+    }
+    const parts: Part[] = [{ name: 'core-facts', describes: 'core', publish: { target: 'npm', name: '@org/core' } }]
+    const ok = await check(repo('x-facts', p, parts))
+    expect([ok.code, ok.problems]).toEqual([0, []])
+    const wrong = await check(repo('@org/x-facts', p, parts))
+    expect(wrong.problems.map((x) => x.message)).toEqual([
+      'the aggregate package is named @org/x-facts, but the access of the repository is public, so the name is x-facts',
+    ])
+    // The one new report for such a repository: hosts needs the scope.
+    const { scope: _, ...noScope } = p
+    const missing = await check(repo('x-facts', noScope, parts))
+    expect(codes(missing)).toEqual(['policy-scope'])
+  })
+
+  test('publishName is not read when the aggregate unit writes no hosts', async () => {
+    const r = await check(
+      repo('x-facts', { product, access: 'public', units: { 'x-facts': unit({ publishName: 'other-facts' }) } }, [
+        { name: 'git-facts', describes: 'git' },
+      ]),
+    )
+    expect([r.code, r.problems]).toEqual([0, []])
+  })
+})
