@@ -1,3 +1,9 @@
+# This workflow is turned off on GitHub (gh workflow disable).
+# Reason: every package it publishes is deprecated and will be deleted together with its source code, so no new version
+# may be published.
+# While it is off, the step of release-please.yml that dispatches it fails. That is expected.
+# To publish again, first decide to keep the package, then run: gh workflow enable publish.yml
+
 name: publish
 
 # Publishes the units a release created: npm (fact-kit-js, fact-kit-facts), PyPI (fact-kit-py), crates.io (fact-kit-rs), and the

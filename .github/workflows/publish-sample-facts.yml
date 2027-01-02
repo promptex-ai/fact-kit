@@ -1,3 +1,8 @@
+# This workflow is turned off on GitHub (gh workflow disable).
+# Reason: every package it publishes is deprecated and will be deleted together with its source code, so no new version
+# may be published.
+# To publish again, first decide to keep the package, then run: gh workflow enable publish-sample-facts.yml
+
 name: publish-sample-facts
 
 # Publishes samples/sample-facts (@promptex-ai/fact-kit-sample-facts) to GitHub Packages. The package stays
